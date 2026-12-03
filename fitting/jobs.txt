@@ -18,4 +18,4 @@ e382b25a0679 pmeff26-ref-dm
 6e8fefa44c4b pmeff26-check-hess
 78e11a4dc05b 1J1NFIR pmeff26-ref-retry2: 51 main-run failures not yet retried (queued behind the main run)
 8a803841d8bb 1J1NFIR pmeff26-ref-retry-hess: 34 molecules that failed again, Cartesian + HESS=CALC (queued)
-6e8fefa44c4b DC1WS01 check: tr_057 mt_016 mt_023 with HESS=CALC
+6e8fefa44c4b CANCELLED (never started): pmeff26 jobs run on 1J1NFIR only
