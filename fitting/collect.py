@@ -56,8 +56,9 @@ def fetch(job_id: str) -> int:
     listing = cl.request("GET", f"/hosts/{host}/files?path={remote}&depth=1")
     names = [n for n in listing.get("entries", listing.get("files", [])) if not n.endswith("/")]
     RAW.mkdir(parents=True, exist_ok=True)
-    # A job that failed in an earlier run and succeeded in a retry must
-    # replace the old files: only ids already marked done locally are skipped.
+    # A retry replaces the files of an earlier failed run, whether it now
+    # succeeded or failed again (the newer output says why): only ids already
+    # marked done locally are skipped.
     def job_of(name: str) -> str:
         return name.split(".")[0]
 
@@ -67,7 +68,6 @@ def fetch(job_id: str) -> int:
         n for n in names
         if n.endswith((".gz", ".json", ".done", ".failed", ".energy"))
         and job_of(n) not in done_here
-        and (job_of(n) in done_there or not (RAW / n).exists())
     ]
     for job in done_there - done_here:
         (RAW / f"{job}.failed").unlink(missing_ok=True)

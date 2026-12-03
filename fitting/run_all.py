@@ -102,6 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", nargs="*", help="sets to run: tr va sc mt dm (default all)")
     ap.add_argument("--retry", metavar="JOB_ID",
                     help="resubmit only the jobs that FAILED in this earlier run")
+    ap.add_argument("--hess-calc", action="store_true",
+                    help="optimize in Cartesians from an exact Hessian (molecules that failed twice)")
+    ap.add_argument("--name", help="Job Manager job name (default from the set)")
     args = ap.parse_args(argv)
 
     if args.fetch:
@@ -117,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(ids)} failed jobs to retry")
         if not ids:
             return 0
-    extra = ["--functional", args.functional] + (["--d3bj"] if args.d3bj else [])
+    extra = ["--functional", args.functional] + (["--d3bj"] if args.d3bj else []) + (["--hess-calc"] if args.hess_calc else [])
     out = build_pack(args.smoke, ids, args.only, extra)
     if not args.host and not args.dry_run:
         raise SystemExit("give --host NAME (a Job Manager host) or set PMEFF26_HOST")
@@ -126,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     job = client().submit(
         host=args.host,
-        name="pmeff26-ref-smoke" if args.smoke else "pmeff26-ref-retry" + level.SUFFIX if ids else "pmeff26-ref-" + "-".join(args.only) + level.SUFFIX if args.only else "pmeff26-reference" + level.SUFFIX,
+        name=args.name or ("pmeff26-ref-smoke" if args.smoke else "pmeff26-ref-retry" + level.SUFFIX if ids else "pmeff26-ref-" + "-".join(args.only) + level.SUFFIX if args.only else "pmeff26-reference" + level.SUFFIX),
         files=[str(out / "pack.tgz"), str(Path(__file__).with_name("run_pack.py"))],
         command="python3 run_pack.py pack.tgz",
         cpus_per_task=8,

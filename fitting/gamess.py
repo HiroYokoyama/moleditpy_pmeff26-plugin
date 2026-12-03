@@ -30,8 +30,15 @@ def gamess_input(
     single_point: bool = False,
     ghosts: frozenset = frozenset(),
     dispersion_off: bool = False,
+    hess_calc: bool = False,
 ) -> str:
-    """Return a GAMESS optimization input (optionally + Hessian, or constrained)."""
+    """Return a GAMESS optimization input (optionally + Hessian, or constrained).
+
+    ``hess_calc`` is the mode for molecules whose ordinary optimization failed:
+    Cartesian coordinates and an exact starting Hessian. Delocalized internal
+    coordinates oscillate on (near-)linear fragments such as C#C-C#C or O-Mg-O,
+    and a guessed Hessian leaves eclipsed methyl rotors on a saddle point.
+    """
     if dispersion_off and functional.upper() == "WB97X-D":
         # GAMESS cannot switch the -D term of wB97X-D off (and its dispersion
         # code crashes on ghost atoms): use the dispersion-free wB97X instead.
@@ -45,7 +52,7 @@ def gamess_input(
     # Delocalized internal coordinates for every optimization of 4+ atoms: the
     # Cartesian optimizer's Badger guess Hessian is singular for many ordinary
     # molecules and GAMESS aborts at step 0 ("NOT 5 OR 6 TRANS/ROT MODES").
-    use_dlc = not single_point and (frozen_dihedral is not None or n >= 4)
+    use_dlc = not single_point and (frozen_dihedral is not None or (n >= 4 and not hess_calc))
     if use_dlc:
         contrl.append(f"  NZVAR={3 * n - 6}")
     if use_ecp:
@@ -72,7 +79,8 @@ def gamess_input(
             lines.append(" $ZMAT DLC=.TRUE. AUTO=.TRUE. $END")
         if hessian and n > 1:
             lines += [
-                " $STATPT OPTTOL=1.0E-5 NSTEP=300 HSSEND=.TRUE. $END",
+                " $STATPT OPTTOL=1.0E-5 NSTEP=300 HSSEND=.TRUE."
+                + (" HESS=CALC" if hess_calc else "") + " $END",
                 " $FORCE METHOD=SEMINUM NVIB=2 $END",
             ]
         else:

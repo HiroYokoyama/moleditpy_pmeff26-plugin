@@ -13,3 +13,9 @@ ca8c6aa2a645 DC1WS01 metal set (64), internal-coordinate inputs
 e382b25a0679 GF57ABL pmeff26-ref-dm: 47 dimer pairs
 e997f111e458 pmeff26-ref-dm
 e382b25a0679 pmeff26-ref-dm
+78e11a4dc05b pmeff26-ref-retry2
+8a803841d8bb pmeff26-ref-retry-hess
+6e8fefa44c4b pmeff26-check-hess
+78e11a4dc05b 1J1NFIR pmeff26-ref-retry2: 51 main-run failures not yet retried (queued behind the main run)
+8a803841d8bb 1J1NFIR pmeff26-ref-retry-hess: 34 molecules that failed again, Cartesian + HESS=CALC (queued)
+6e8fefa44c4b DC1WS01 check: tr_057 mt_016 mt_023 with HESS=CALC
