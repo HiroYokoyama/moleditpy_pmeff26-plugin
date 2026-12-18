@@ -19,3 +19,5 @@ e382b25a0679 pmeff26-ref-dm
 78e11a4dc05b 1J1NFIR pmeff26-ref-retry2: 51 main-run failures not yet retried (queued behind the main run)
 8a803841d8bb 1J1NFIR pmeff26-ref-retry-hess: 34 molecules that failed again, Cartesian + HESS=CALC (queued)
 6e8fefa44c4b CANCELLED (never started): pmeff26 jobs run on 1J1NFIR only
+fe5b9881da53 pmeff26-ref-retry-scf
+fe5b9881da53 1J1NFIR pmeff26-ref-retry-scf: va_026 va_068 va_071 sc_044 sc_050 sc_059 (SCF stopped converging), --scf-safe (queued)

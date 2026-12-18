@@ -31,6 +31,7 @@ def gamess_input(
     ghosts: frozenset = frozenset(),
     dispersion_off: bool = False,
     hess_calc: bool = False,
+    scf_safe: bool = False,
 ) -> str:
     """Return a GAMESS optimization input (optionally + Hessian, or constrained).
 
@@ -38,6 +39,9 @@ def gamess_input(
     Cartesian coordinates and an exact starting Hessian. Delocalized internal
     coordinates oscillate on (near-)linear fragments such as C#C-C#C or O-Mg-O,
     and a guessed Hessian leaves eclipsed methyl rotors on a saddle point.
+
+    ``scf_safe`` is for jobs whose SCF stopped converging part-way through an
+    optimization or scan: SOSCF off, DIIS with damping and a level shift.
     """
     if dispersion_off and functional.upper() == "WB97X-D":
         # GAMESS cannot switch the -D term of wB97X-D off (and its dispersion
@@ -60,7 +64,9 @@ def gamess_input(
     contrl[-1] += " $END"
     lines = contrl + [
         " $SYSTEM MWORDS=300 $END",
-        " $SCF DIRSCF=.TRUE. NCONV=7 $END",
+        " $SCF DIRSCF=.TRUE. NCONV=7"
+        + (" SOSCF=.FALSE. DIIS=.TRUE. DAMP=.TRUE. SHIFT=.TRUE." if scf_safe else "")
+        + " $END",
         " $DFT NRAD=99 NLEB=590"
         + ("" if dispersion_off else " DC=.TRUE. IDCVER=4" if d3bj else "")
         + " $END",

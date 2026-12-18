@@ -129,7 +129,7 @@ def nprocs_for(mol: Chem.Mol) -> int:
 
 
 FUNCTIONAL = {"functional": "wB97X-D", "d3bj": False}
-OPT_MODE = {"hess_calc": False}  # set by --hess-calc; molecules only, not scans
+OPT_MODE = {"hess_calc": False, "scf_safe": False}  # --hess-calc (molecules only), --scf-safe
 
 
 def write_input(path: Path, job_id: str, mol: Chem.Mol, hessian: bool,
@@ -145,6 +145,7 @@ def write_input(path: Path, job_id: str, mol: Chem.Mol, hessian: bool,
         frozen_dihedral=frozen,
         frozen_value=value,
         hess_calc=OPT_MODE["hess_calc"] and frozen is None,
+        scf_safe=OPT_MODE["scf_safe"],
         **FUNCTIONAL,
     )
     path.write_text(text, encoding="ascii", newline="\n")
@@ -187,8 +188,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--d3bj", action="store_true", help="add Grimme D3(BJ)")
     ap.add_argument("--hess-calc", action="store_true",
                     help="Cartesian optimization from an exact Hessian (for retries)")
+    ap.add_argument("--scf-safe", action="store_true",
+                    help="damped, level-shifted DIIS without SOSCF (for SCF failures)")
     args = ap.parse_args(argv)
     OPT_MODE["hess_calc"] = args.hess_calc
+    OPT_MODE["scf_safe"] = args.scf_safe
 
     FUNCTIONAL.update(functional=args.functional, d3bj=args.d3bj)
     inp_dir = args.out / "inp"
