@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hess-calc", action="store_true",
                     help="optimize in Cartesians from an exact Hessian (molecules that failed twice)")
     ap.add_argument("--scf-safe", action="store_true",
-                    help="damped, level-shifted SCF (jobs whose SCF stopped converging)")
+                    help="full Fock build every SCF iteration (jobs whose SCF never converged)")
     ap.add_argument("--name", help="Job Manager job name (default from the set)")
     args = ap.parse_args(argv)
 
