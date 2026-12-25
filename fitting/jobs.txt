@@ -23,3 +23,9 @@ fe5b9881da53 CANCELLED (never started): damping/shift would not fix the stalled 
 fe5b9881da53 CANCELLED (never started): damping/shift would not fix the stalled density; replaced by b626b5e8a0af
 b626b5e8a0af pmeff26-ref-retry-scf
 b626b5e8a0af 1J1NFIR pmeff26-ref-retry-scf: 14 SCF failures (va_026 va_068 va_071 sc_044 sc_050 sc_059 sc_063 sc_015 tr_186 tr_064 va_062 tr_088 va_033 va_045), FDIFF=.FALSE. (queued)
+e2625f376519 pmeff26-ref-retry-hess
+a1b2c128ccc4 pmeff26-ref-retry-scf
+8a803841d8bb CANCELLED (never started): moved to GF57ABL as e2625f376519 (machine free)
+b626b5e8a0af CANCELLED (never started): moved to GF57ABL as a1b2c128ccc4 (machine free)
+e2625f376519 GF57ABL pmeff26-ref-retry-hess: same 34 molecules, Cartesian + HESS=CALC
+a1b2c128ccc4 GF57ABL pmeff26-ref-retry-scf: same 14 molecules, FDIFF=.FALSE. (queued behind e2625f376519)
