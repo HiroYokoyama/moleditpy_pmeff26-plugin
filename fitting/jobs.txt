@@ -29,3 +29,8 @@ a1b2c128ccc4 pmeff26-ref-retry-scf
 b626b5e8a0af CANCELLED (never started): moved to GF57ABL as a1b2c128ccc4 (machine free)
 e2625f376519 GF57ABL pmeff26-ref-retry-hess: same 34 molecules, Cartesian + HESS=CALC
 a1b2c128ccc4 GF57ABL pmeff26-ref-retry-scf: same 14 molecules, FDIFF=.FALSE. (queued behind e2625f376519)
+f0ada30eee9a pmeff26-ref-retry-scf
+e369ef20896f pmeff26-ref-retry-scf2
+a1b2c128ccc4 CANCELLED (never started): moved to 1J1NFIR as f0ada30eee9a once retry2 finished
+f0ada30eee9a 1J1NFIR pmeff26-ref-retry-scf: the 14 SCF failures, FDIFF=.FALSE.
+e369ef20896f 1J1NFIR pmeff26-ref-retry-scf2: 11 further SCF failures from retry2, FDIFF=.FALSE. (queued behind f0ada30eee9a)
