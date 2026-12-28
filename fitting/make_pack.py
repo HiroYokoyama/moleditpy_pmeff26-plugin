@@ -132,6 +132,22 @@ FUNCTIONAL = {"functional": "wB97X-D", "d3bj": False}
 OPT_MODE = {"hess_calc": False, "scf_safe": False}  # --hess-calc (molecules only), --scf-safe
 
 
+def has_linear_unit(mol: Chem.Mol) -> bool:
+    """An sp atom (C#N, C#C, C=C=C, O=C=O) in a molecule of 4+ atoms.
+
+    Delocalized internal coordinates oscillate around such a linear unit
+    (benzonitrile, phenylacetylene never met OPTTOL in 300 steps), so these
+    molecules use Cartesian coordinates with an exact starting Hessian.
+    """
+    if mol.GetNumAtoms() < 4:
+        return False
+    for atom in mol.GetAtoms():
+        orders = [b.GetBondTypeAsDouble() for b in atom.GetBonds()]
+        if 3.0 in orders or orders.count(2.0) == 2:
+            return True
+    return False
+
+
 def write_input(path: Path, job_id: str, mol: Chem.Mol, hessian: bool,
                 frozen=None, value: float = 0.0) -> None:
     conf = mol.GetConformer()
@@ -144,7 +160,7 @@ def write_input(path: Path, job_id: str, mol: Chem.Mol, hessian: bool,
         hessian=hessian,
         frozen_dihedral=frozen,
         frozen_value=value,
-        hess_calc=OPT_MODE["hess_calc"] and frozen is None,
+        hess_calc=(OPT_MODE["hess_calc"] or has_linear_unit(mol)) and frozen is None,
         scf_safe=OPT_MODE["scf_safe"],
         **FUNCTIONAL,
     )

@@ -44,6 +44,14 @@ def gamess_input(
     the energy converges to 1e-8 but the density change stalls near 1e-6, the
     noise of the incremental Fock build in direct SCF. FDIFF=.FALSE. rebuilds
     the full Fock matrix every iteration.
+
+    A diatomic is optimized in its point group (C4v, or D4h when both atoms
+    are the same element) with the bond on z: in C1 the Cartesian optimizer
+    finds 5 instead of 6 translation/rotation modes and aborts at step 0.
+
+    A constrained scan of a 4-atom molecule (H2O2) gets the 1-4 distance as an
+    extra primitive: its automatic set holds exactly 3N-6 coordinates, so
+    GAMESS has none to spare for the frozen dihedral.
     """
     if dispersion_off and functional.upper() == "WB97X-D":
         # GAMESS cannot switch the -D term of wB97X-D off (and its dispersion
@@ -77,8 +85,9 @@ def gamess_input(
         pass
     elif frozen_dihedral is not None:
         i, j, k, l = (x + 1 for x in frozen_dihedral)
+        extra = f"  IZMAT(1)=1,{i},{l}" if n == 4 else ""
         lines += [
-            " $ZMAT DLC=.TRUE. AUTO=.TRUE.",
+            " $ZMAT DLC=.TRUE. AUTO=.TRUE." + extra,
             f"  IFZMAT(1)=3,{i},{j},{k},{l} FVALUE(1)={frozen_value:.4f} $END",
             " $STATPT OPTTOL=1.0E-4 NSTEP=300 $END",
         ]
@@ -93,8 +102,19 @@ def gamess_input(
             ]
         else:
             lines.append(" $STATPT OPTTOL=1.0E-5 NSTEP=300 $END")
-    lines += [" $DATA", title, "C1"]
-    for n, (sym, z, (x, y, zc)) in enumerate(zip(symbols, atomic_numbers, coords)):
+    atoms = list(enumerate(zip(symbols, atomic_numbers, coords)))
+    if n == 2 and not single_point:
+        r = sum((a - b) ** 2 for a, b in zip(coords[0], coords[1])) ** 0.5
+        if symbols[0] == symbols[1]:
+            lines += [" $DATA", title, "DNH 4", ""]
+            atoms = [(0, (symbols[0], atomic_numbers[0], (0.0, 0.0, r / 2)))]
+        else:
+            lines += [" $DATA", title, "CNV 4", ""]
+            atoms = [(0, (symbols[0], atomic_numbers[0], (0.0, 0.0, 0.0))),
+                     (1, (symbols[1], atomic_numbers[1], (0.0, 0.0, r)))]
+    else:
+        lines += [" $DATA", title, "C1"]
+    for n, (sym, z, (x, y, zc)) in atoms:
         # A ghost atom (counterpoise correction) keeps its basis functions but
         # has no nuclear charge and no electrons.
         charge = 0.0 if n in ghosts else float(z)
