@@ -34,3 +34,6 @@ e369ef20896f pmeff26-ref-retry-scf2
 a1b2c128ccc4 CANCELLED (never started): moved to 1J1NFIR as f0ada30eee9a once retry2 finished
 f0ada30eee9a 1J1NFIR pmeff26-ref-retry-scf: the 14 SCF failures, FDIFF=.FALSE.
 e369ef20896f 1J1NFIR pmeff26-ref-retry-scf2: 11 further SCF failures from retry2, FDIFF=.FALSE. (queued behind f0ada30eee9a)
+ab2ddf5e054a pmeff26-ref-retry-scf2
+e369ef20896f CANCELLED (never started): moved to GF57ABL as ab2ddf5e054a once retry-hess finished
+ab2ddf5e054a GF57ABL pmeff26-ref-retry-scf2: the same 11 SCF failures, FDIFF=.FALSE.
