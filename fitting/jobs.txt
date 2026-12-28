@@ -37,3 +37,4 @@ e369ef20896f 1J1NFIR pmeff26-ref-retry-scf2: 11 further SCF failures from retry2
 ab2ddf5e054a pmeff26-ref-retry-scf2
 e369ef20896f CANCELLED (never started): moved to GF57ABL as ab2ddf5e054a once retry-hess finished
 ab2ddf5e054a GF57ABL pmeff26-ref-retry-scf2: the same 11 SCF failures, FDIFF=.FALSE.
+78cb8cd8250f pmeff26-check-fixes

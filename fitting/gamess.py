@@ -50,7 +50,7 @@ def gamess_input(
     finds 5 instead of 6 translation/rotation modes and aborts at step 0.
 
     A constrained scan of a 4-atom molecule (H2O2) gets the 1-4 distance as an
-    extra primitive: its automatic set holds exactly 3N-6 coordinates, so
+    extra primitive (NONVDW): its automatic set holds exactly 3N-6 coordinates, so
     GAMESS has none to spare for the frozen dihedral.
     """
     if dispersion_off and functional.upper() == "WB97X-D":
@@ -85,7 +85,7 @@ def gamess_input(
         pass
     elif frozen_dihedral is not None:
         i, j, k, l = (x + 1 for x in frozen_dihedral)
-        extra = f"  IZMAT(1)=1,{i},{l}" if n == 4 else ""
+        extra = f"  NONVDW(1)={i},{l}" if n == 4 else ""
         lines += [
             " $ZMAT DLC=.TRUE. AUTO=.TRUE." + extra,
             f"  IFZMAT(1)=3,{i},{j},{k},{l} FVALUE(1)={frozen_value:.4f} $END",
