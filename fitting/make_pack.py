@@ -143,7 +143,7 @@ def has_linear_unit(mol: Chem.Mol) -> bool:
         return False
     for atom in mol.GetAtoms():
         orders = [b.GetBondTypeAsDouble() for b in atom.GetBonds()]
-        if 3.0 in orders or orders.count(2.0) == 2:
+        if 3.0 in orders or (len(orders) == 2 and orders.count(2.0) == 2):
             return True
     return False
 
