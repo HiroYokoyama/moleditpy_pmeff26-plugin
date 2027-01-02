@@ -43,3 +43,7 @@ ab2ddf5e054a GF57ABL pmeff26-ref-retry-scf2: the same 11 SCF failures, FDIFF=.FA
 78cb8cd8250f 1J1NFIR pmeff26-check-fixes: LiF in C4v done; H2O2 scan still failed (IZMAT ignored with AUTO)
 873a30aebfb1 1J1NFIR pmeff26-check-h2o2: sc_015 with NONVDW(1)=i,l (forced, small)
 346b39326ed1 1J1NFIR pmeff26-ref-retry-fix: 6 diatomics in C4v + tr_186 tr_064 in Cartesian + HESS=CALC (queued)
+0967fb52f8d3 pmeff26-ref-round2-small
+494c831de39f pmeff26-ref-round2-rings
+0967fb52f8d3 1J1NFIR pmeff26-ref-round2-small: tr_412-tr_419, second training round (queued)
+494c831de39f 1J1NFIR pmeff26-ref-round2-rings: tr_420-tr_436 and va_007, FDIFF=.FALSE. (queued)

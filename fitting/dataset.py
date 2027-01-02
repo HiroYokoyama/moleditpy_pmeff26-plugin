@@ -131,6 +131,12 @@ C1C[SiH2]C1 [SiH3]F [SiH3]Cl [SiH3]Br [SiH3]I CO[Si](OC)(OC)OC CC[SiH3]
 # --- boron
 CB CB(C)C OB(O)O COB(OC)OC FB(F)F ClB(Cl)Cl BrB(Br)Br NB [NH3+][BH3-]
 B1NBNBN1 CB(O)O OB(O)c1ccccc1 CB(F)F CN(C)B NB(N)N SB OB C=CB
+# --- second round: bonds and angles the first 411 molecules did not contain.
+# Append only: the job ids (tr_NNN) are positions in this list.
+O=CCBr CCS(=O)(=O)OC CCS(C)=O COP(C)(C)=O C[SiH2]C#C C[SiH2]O[SiH3] COB(C)C CCB(C)C
+CCc1ccco1 C=Cc1ccco1 C=Cc1cccs1 Nc1ccccn1 Nc1cccs1 O=c1[nH]cccn1 N#Cc1cnccn1
+Brc1cnccn1 FCc1ccncc1 C#Cc1ccncc1 C[SiH2]c1ccncc1 C1OC1c1ccncc1 O=COc1ccncc1
+O=CNc1ccncc1 COC(=O)c1ccncc1 NS(=O)(=O)c1ccncc1 CP(C)(=O)c1ccncc1
 """
 
 VALIDATE = """
