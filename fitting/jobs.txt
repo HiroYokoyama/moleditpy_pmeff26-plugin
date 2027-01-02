@@ -47,3 +47,12 @@ ab2ddf5e054a GF57ABL pmeff26-ref-retry-scf2: the same 11 SCF failures, FDIFF=.FA
 494c831de39f pmeff26-ref-round2-rings
 0967fb52f8d3 1J1NFIR pmeff26-ref-round2-small: tr_412-tr_419, second training round (queued)
 494c831de39f 1J1NFIR pmeff26-ref-round2-rings: tr_420-tr_436 and va_007, FDIFF=.FALSE. (queued)
+84a92b6971d9 pmeff26-ref-round2-small
+0967fb52f8d3 CANCELLED (never started): moved to DC1WS01 as 84a92b6971d9
+84a92b6971d9 DC1WS01 pmeff26-ref-round2-small: same pack as 0967fb52f8d3
+3ebbb1bdf3bb pmeff26-ref-round2-rings
+494c831de39f CANCELLED (never started): moved to DC1WS01 as 3ebbb1bdf3bb
+3ebbb1bdf3bb DC1WS01 pmeff26-ref-round2-rings: same pack as 494c831de39f
+5926b5551700 pmeff26-ref-retry-fix
+346b39326ed1 CANCELLED (never started): moved to DC1WS01 as 5926b5551700
+5926b5551700 DC1WS01 pmeff26-ref-retry-fix: same pack as 346b39326ed1
