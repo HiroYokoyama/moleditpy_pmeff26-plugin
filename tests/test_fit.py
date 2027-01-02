@@ -132,3 +132,65 @@ def test_vdw_fit_recovers_lennard_jones_from_dimer_curves():
     assert data["vdw"]["c3"][0] == pytest.approx(2.05, abs=0.05)
     assert data["vdw"]["h"][0] == pytest.approx(1.30, abs=0.05)
     assert data["vdw"]["o"] == skeleton()["vdw"]["o"]  # no data: UFF value kept
+
+
+
+def test_bounded_solver_matches_scipy():
+    from scipy import sparse
+    from scipy.optimize import lsq_linear
+
+    rng = np.random.default_rng(3)
+    a = rng.normal(size=(60, 20)) * np.logspace(-2, 2, 20)
+    b = rng.normal(size=60)
+    lower = np.where(np.arange(20) % 2, 0.0, -np.inf)
+    ours = fitmod.solve_bonded(sparse.csr_matrix(a), b, lower)
+    exact = lsq_linear(a, b, bounds=(lower, np.inf), method="bvls", tol=1e-14).x
+    assert np.any(ours == 0.0)  # the bounds are active
+    np.testing.assert_allclose(a @ ours, a @ exact, atol=1e-6)
+
+
+def test_methyl_scan_leaves_the_invisible_barriers_small():
+    """The nine paths of ethane cancel for n = 1 and 2; noise must not set them."""
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    from rdkit.Chem import rdMolTransforms as transforms
+
+    data = skeleton()
+    data.update(copy.deepcopy(TRUTH))
+    mol = Chem.AddHs(Chem.MolFromSmiles("CC"))
+    AllChem.EmbedMolecule(mol, randomSeed=5)
+    AllChem.UFFOptimizeMolecule(mol)
+    truth = assign(mol, ParameterSet(data)).system
+    rng = np.random.default_rng(0)
+    points = []
+    for angle in range(0, 130, 10):
+        transforms.SetDihedralDeg(mol.GetConformer(), 2, 0, 1, 5, float(angle))
+        x = mol.GetConformer().GetPositions()
+        energy = energy_and_gradient(x, truth)[0] + rng.normal(0.0, 0.05)
+        points.append({"coords": x.tolist(), "energy": energy / fitmod.HARTREE_KCAL})
+    data["torsions"]["*|c3-c3|*"] = [[1, 0.2, 0.0], [2, 0.1, 180.0], [3, 2.0, 0.0]]
+    fitmod.fit_scans([{"id": "sc", "molblock": Chem.MolToMolBlock(mol),
+                       "dihedral": [2, 0, 1, 5], "points": points}], data)
+    v1, v2, v3 = data["torsions"]["*|c3-c3|*"]
+    assert v1[1] < 1.0 and v2[1] < 1.0
+    assert v3[1] == pytest.approx(2.9, abs=0.15)
+
+
+@pytest.mark.parametrize("smiles", ["CC=CC(=O)N", "c1ccccc1O"])
+def test_batched_hessian_equals_the_engine_hessian(smiles):
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+
+    from fitting.fast import grad_hess
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    AllChem.EmbedMolecule(mol, randomSeed=2)
+    params = fitmod.provisional(skeleton(), [mol], use_pi=True)
+    for entry in params.data["pi"]["bonds"].values():
+        entry[0] = 45.0
+    system = assign(mol, ParameterSet(params.data), allow_missing=True).system
+    assert len(system.pi_atoms)
+    x = mol.GetConformer().GetPositions()
+    gradient, hess = grad_hess(x, system)
+    np.testing.assert_allclose(gradient, energy_and_gradient(x, system)[1].ravel())
+    np.testing.assert_allclose(hess, hessian(x, system), atol=1e-6)

@@ -30,6 +30,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import re
 import sys
 import time
 from collections import defaultdict
@@ -64,8 +65,12 @@ if level.NAME:
 HARTREE_KCAL = 627.5095
 DEBYE_PER_EA = 4.80321
 W_GRAD = 20.0  # weight of gradient rows relative to Hessian rows
-RIDGE_TORSION = 0.05
+RIDGE_TORSION = 1.0
+RIDGE_SCAN = 0.1  # pull of the scan refit towards the Hessian-fitted barriers
 RIDGE_SB = 0.02
+# Restraints of the bonded terms to values taken from the reference data.
+REST_X0 = {"bond": 3.0, "angle": 10.0}  # on k (x0 - mean DFT value)
+REST_K = {"bond": 0.1, "angle": 1.0}  # on k - median k of similar terms
 SB_MAX = 250.0  # stretch-bend constants beyond this are not physical
 PI_BETA0, PI_DELTA0 = 50.0, 2.0  # starting resonance integral (kcal/mol), decay (1/A)
 
@@ -340,6 +345,60 @@ def bonded_system(train: list, hessians: dict, prov: ParameterSet, classes: dict
     a_mat = sparse.csr_matrix((vals, (rows_i, cols_j)), shape=(offset, len(columns)))
     b_vec = np.concatenate(rhs)
     return columns, np.array(lower), a_mat, b_vec, spans
+
+
+def dft_means(spans: list) -> dict:
+    """(kind, key) -> mean DFT bond length (A) or angle (radian)."""
+    values = defaultdict(list)
+    for a, x, _offset in spans:
+        for (i, j), key in zip(a.system.bond_idx, a.bond_keys):
+            values[("bond", key)].append(float(np.linalg.norm(x[i] - x[j])))
+        for idx, key in zip(a.system.angle_idx, a.angle_keys):
+            values[("angle", key)].append(math.radians(_angle(x, *idx)))
+    return {name: float(np.mean(v)) for name, v in values.items()}
+
+
+def similar(kind: str, key: str, info: dict) -> str:
+    """Terms that share a prior force constant: same elements (angle: centre)."""
+    if kind == "angle":
+        return info[key.split("|")[1]]["element"]
+    return "~".join(sorted(info[t]["element"] for t in re.split(r"[-=#~]", key.split("@")[0]) if t in info))
+
+
+def restrain(columns: dict, lower, a_mat, b_vec, spans: list, info: dict):
+    """Append rows that hold poorly determined bonds and angles to the data.
+
+    In one molecule the angles around an atom are redundant, so the Hessians
+    alone can trade one reference angle against another. Two weak rows per
+    term settle that: k (x0 - mean DFT value) = 0 and k = median k of the
+    similar terms, the medians coming from a fit with the first rows only.
+    """
+    means = dft_means(spans)
+    entries, rhs = [], []  # entries: (column, value) lists, one per row
+    for (kind, key, part), col in columns.items():
+        if part == "b":
+            w = REST_X0[kind]
+            entries.append([(col, w), (columns[(kind, key, "a")], -w * means[(kind, key)])])
+            rhs.append(0.0)
+
+    def extended():
+        i = [n for n, e in enumerate(entries) for _ in e]
+        flat = [t for e in entries for t in e]
+        rows = sparse.csr_matrix(([v for _c, v in flat], (i, [c for c, _v in flat])),
+                                 shape=(len(entries), a_mat.shape[1]))
+        return sparse.vstack([a_mat, rows]).tocsr(), np.concatenate([b_vec, rhs])
+
+    sol = solve_bonded(*extended(), lower)
+    groups = defaultdict(list)
+    for (kind, key, part), col in columns.items():
+        if part == "a" and sol[col] > (20.0 if kind == "bond" else 2.0):
+            groups[(kind, similar(kind, key, info))].append(sol[col])
+    for (kind, key, part), col in columns.items():
+        group = groups.get((kind, similar(kind, key, info))) if part == "a" else None
+        if group:
+            entries.append([(col, REST_K[kind])])
+            rhs.append(REST_K[kind] * float(np.median(group)))
+    return extended()
 
 
 def _column_scaled(a_mat):
@@ -620,7 +679,6 @@ def tables_from_solution(columns: dict, sol: np.ndarray):
 def fit_scans(scans: list, data: dict) -> dict:
     """Refit generic torsion barriers of scanned bond classes; return RMSEs."""
     from rdkit import Chem
-    from rdkit.Geometry import Point3D
 
     groups = defaultdict(list)
     for rec in scans:
@@ -661,7 +719,13 @@ def fit_scans(scans: list, data: dict) -> dict:
             rows.append(np.hstack([basis, const]))
             ys.append(y)
         a_mat, y_all = np.vstack(rows), np.concatenate(ys)
-        sol = np.linalg.lstsq(a_mat, y_all, rcond=None)[0]
+        # The paths of a symmetric rotor cancel in some periods (a methyl group
+        # shows only n = 3), so the scan alone leaves those barriers open.
+        start = {n: v if gamma == 0.0 else -v for n, v, gamma in data["torsions"].get(key, [])}
+        prior = np.array([start.get(n, 0.0) for n in (1, 2, 3)])
+        ridge = np.hstack([RIDGE_SCAN * np.eye(3), np.zeros((3, len(items)))])
+        sol = np.linalg.lstsq(np.vstack([a_mat, ridge]),
+                              np.concatenate([y_all, RIDGE_SCAN * prior]), rcond=None)[0]
         data["torsions"][key] = [
             [n, round(abs(float(v)), 4), 0.0 if v >= 0 else 180.0]
             for n, v in zip((1, 2, 3), sol[:3])
@@ -788,6 +852,7 @@ def fit(records: list, hessians: dict, skeleton: dict, use_pi: bool = True,
     prov = ParameterSet(prov.data)
     classes = angle_classes(train, prov)
     columns, lower, a_mat, b_vec, spans = bonded_system(train, hessians, prov, classes)
+    a_mat, b_vec = restrain(columns, lower, a_mat, b_vec, spans, prov.type_info)
     log(f"bonded system: {a_mat.shape[0]} equations, {a_mat.shape[1]} unknowns")
     pi_fit = fit_pi(prov, a_mat, b_vec, spans, log=log) if use_pi else None
     target = b_vec - pi_fit["vector"] if pi_fit else b_vec

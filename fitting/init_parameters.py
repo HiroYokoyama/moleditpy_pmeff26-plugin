@@ -22,7 +22,8 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parents[1] / "pmeff26_plugin" / "parameters" / "pmeff26.json"
 
 # Ordered: a later entry overrides an earlier one. "linear" types carry no
-# torsions around their bonds; "planar" 3-coordinate types need an improper.
+# torsions around their bonds (also centres with ligands at 180 degrees to each
+# other, as square planar Pd and Pt, where such a dihedral is undefined); "planar" 3-coordinate types need an improper.
 ATOM_TYPES = [
     ("h", "[#1]", "H", {}),
     # Polar hydrogen: its own van der Waals class (hydrogen bonds).
@@ -60,7 +61,7 @@ ATOM_TYPES = [
     ("si", "[#14X4]", "Si", {}),
     ("p3", "[#15X3]", "P", {}),
     ("p4", "[#15X4]", "P", {}),
-    ("p5", "[#15X5]", "P", {}),
+    ("p5", "[#15X5]", "P", {"linear": True}),
     ("p2", "[#15X2]", "P", {}),
     ("p1", "[#15X1]", "P", {"linear": True}),
     ("s2", "[#16X2]", "S", {}),
@@ -69,7 +70,7 @@ ATOM_TYPES = [
     ("s1", "[#16X1]", "S", {"pi_electrons": 1, "pi_alpha": 0.0}),
     ("s3", "[#16X3]", "S", {}),
     ("s4", "[#16X4]", "S", {}),
-    ("s6", "[#16X6]", "S", {}),
+    ("s6", "[#16X6]", "S", {"linear": True}),
     ("cl", "[#17]", "Cl", {}),
     ("br", "[#35]", "Br", {}),
     ("i", "[#53]", "I", {}),
@@ -85,15 +86,15 @@ ATOM_TYPES = [
     ("ge4", "[#32X4]", "Ge", {}),
     ("sn4", "[#50X4]", "Sn", {}),
     ("ti4", "[#22X4]", "Ti", {}),
-    ("cr6", "[#24X6]", "Cr", {}),
+    ("cr6", "[#24X6]", "Cr", {"linear": True}),
     ("ni4", "[#28X4]", "Ni", {}),
     ("cu1", "[#29X1]", "Cu", {}),
     ("cu2", "[#29X2]", "Cu", {"linear": True}),
     ("zn2", "[#30X2]", "Zn", {"linear": True}),
     ("zn4", "[#30X4]", "Zn", {}),
     ("hg2", "[#80X2]", "Hg", {"linear": True}),
-    ("pd4", "[#46X4]", "Pd", {}),
-    ("pt4", "[#78X4]", "Pt", {}),
+    ("pd4", "[#46X4]", "Pd", {"linear": True}),
+    ("pt4", "[#78X4]", "Pt", {"linear": True}),
 ]
 
 # UFF van der Waals parameters: x1 (Angstrom, the like-pair minimum distance)
