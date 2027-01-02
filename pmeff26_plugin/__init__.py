@@ -7,9 +7,9 @@ term for conjugated systems. It covers neutral closed-shell molecules of
 H, B, C, N, O, F, Si, P, S, Cl, Br and I. A molecule that needs a parameter
 the file does not contain is refused: there is no generic fallback.
 
-Registers an **Optimize 3D** method, a **single-point energy** tool, a
-**vibrational analysis** tool (frequencies in cm^-1), an approximate **IR
-spectrum** and a settings entry.
+Registers an **Optimize 3D** method, a **conformational search** dialog, a
+**single-point energy** tool, a **vibrational analysis** tool (frequencies in
+cm^-1), an approximate **IR spectrum** and a settings entry.
 See ``core.py`` for the energy function and ``assign.py`` for the typing.
 """
 
@@ -89,6 +89,11 @@ def initialize(context):
     )
     context.add_analysis_tool(
         "PMEFF26 IR Spectrum", lambda: _open_ir_spectrum(context)
+    )
+    context.add_menu_action(
+        "3D Edit/PMEFF26 Conformational Search...",
+        lambda: _open_conformer_search(context),
+        text="PMEFF26 Conformational Search…",
     )
     context.add_menu_action(
         "Settings/PMEFF26 Setting",
@@ -366,6 +371,19 @@ def _show_spectrum(context, freqs, ir) -> None:
     from .spectrum_dialog import show_spectrum
 
     show_spectrum(freqs, ir, _host_window(context))
+
+
+def _open_conformer_search(context) -> None:
+    """Open the PMEFF26 conformational search and preview dialog."""
+    try:
+        from .conformer_search_dialog import show_conformer_search
+    except ImportError:
+        return
+    show_conformer_search(
+        context,
+        _iteration_budget,
+        refused_fn=lambda exc: _refused(context, exc),
+    )
 
 
 def _display_result(context, title, summary, headers, rows, note="", actions=()):

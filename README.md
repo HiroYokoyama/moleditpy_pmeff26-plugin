@@ -84,6 +84,7 @@ has run on the reference data.
 | Feature | Where |
 |---|---|
 | **PMEFF26** geometry optimization | Right-click the *Optimize 3D* button |
+| **PMEFF26 Conformational Search…** (ETKDGv3 sampling, PMEFF26 ranking and live 3D preview) | *3D Edit* menu |
 | **PMEFF26 Single-Point Energy** (per-term table, estimated DFT energy) | *Analysis* menu |
 | **PMEFF26 Vibrational Analysis** (cm⁻¹, minimum/saddle verdict, approximate IR intensities and spectrum) | *Analysis* menu |
 | **PMEFF26 IR Spectrum** (approximate; also from the vibrational analysis window) | *Analysis* menu |

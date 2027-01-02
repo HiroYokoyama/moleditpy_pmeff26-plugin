@@ -19,7 +19,10 @@ def test_initialize_registers_everything_and_no_metal_override():
         "PMEFF26 IR Spectrum",
     ]
     menus = [c[0][0] for c in ctx.add_menu_action.call_args_list]
-    assert menus == ["Settings/PMEFF26 Setting"]
+    assert menus == [
+        "3D Edit/PMEFF26 Conformational Search...",
+        "Settings/PMEFF26 Setting",
+    ]
     assert not any("Override" in m for m in menus)
 
 
