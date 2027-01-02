@@ -21,8 +21,8 @@ Deterministic and non-iterative, so it can run unattended:
 A term whose data do not determine it is left out of the file (and listed in
 the report); molecules that need it stay unsupported. Nothing is guessed.
 Only training molecules are used; validation molecules appear only in the
-report. The pi-electron term is not fitted by this script (``pi.enabled``
-stays false), so bonds are keyed by formal bond order.
+report. The pi-electron term is fitted together with the bonded terms
+(``fit_pi``) unless ``--no-pi`` is given.
 """
 
 from __future__ import annotations
@@ -31,30 +31,30 @@ import copy
 import json
 import math
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 from scipy import sparse
-from scipy.optimize import least_squares, lsq_linear
+from scipy.linalg import cho_factor, cho_solve
+from scipy.optimize import least_squares
 
 from pmeff26_plugin.assign import assign
-from pmeff26_plugin.core import LINEAR_THRESHOLD, _pi_term
 from pmeff26_plugin.core import (
+    LINEAR_THRESHOLD,
     System,
     energy_and_gradient,
     frequencies_from_hessian,
-    hessian,
     optimize,
 )
 from pmeff26_plugin.parameters import (
-    DEFAULT_FILE,
-    MissingParameterError,
     ParameterError,
     ParameterSet,
 )
 
 from . import level
+from .fast import PiGeometry, assemble, displaced, grad_hess, pmap
 
 LEVEL = "wB97X-D/def2-TZVP (GAMESS)"
 REPO = Path(__file__).resolve().parents[1]
@@ -229,11 +229,6 @@ def _sub(system: System, **arrays) -> System:
     return System(masses=system.masses, **arrays)
 
 
-def _grad_hess(x, system):
-    _, g = energy_and_gradient(x, system)
-    return g.ravel(), hessian(x, system)
-
-
 def angle_classes(train: list, prov: ParameterSet) -> dict:
     """angle key -> 'harmonic' | 'linear' | 'periodic', from the DFT angles."""
     values = defaultdict(list)
@@ -262,8 +257,8 @@ def basis_functions(x, a, classes):
     for key in sorted(set(a.bond_keys)):
         sel = bkeys == key
         n = int(sel.sum())
-        ga, ha = _grad_hess(x, _sub(s, bond_idx=s.bond_idx[sel], bond_r0=np.zeros(n), bond_k=np.ones(n)))
-        g1, h1 = _grad_hess(x, _sub(s, bond_idx=s.bond_idx[sel], bond_r0=np.ones(n), bond_k=np.ones(n)))
+        ga, ha = grad_hess(x, _sub(s, bond_idx=s.bond_idx[sel], bond_r0=np.zeros(n), bond_k=np.ones(n)))
+        g1, h1 = grad_hess(x, _sub(s, bond_idx=s.bond_idx[sel], bond_r0=np.ones(n), bond_k=np.ones(n)))
         yield ("bond", key, "a"), 0.0, ga, ha
         yield ("bond", key, "b"), -np.inf, g1 - ga, h1 - ha
     akeys = np.array(a.angle_keys)
@@ -273,15 +268,15 @@ def basis_functions(x, a, classes):
         idx = s.angle_idx[sel]
         cls = classes[key]
         if cls == "linear":
-            g, h = _grad_hess(x, _sub(s, angle_idx=idx, angle_t0=np.full(n, math.pi), angle_k=np.ones(n), angle_n=np.zeros(n, int)))
+            g, h = grad_hess(x, _sub(s, angle_idx=idx, angle_t0=np.full(n, math.pi), angle_k=np.ones(n), angle_n=np.zeros(n, int)))
             yield ("angle", key, "lin"), 0.0, g, h
         elif cls == "periodic":
-            g, h = _grad_hess(x, _sub(s, angle_idx=idx, angle_t0=np.zeros(n), angle_k=np.ones(n), angle_n=np.full(n, 4)))
+            g, h = grad_hess(x, _sub(s, angle_idx=idx, angle_t0=np.zeros(n), angle_k=np.ones(n), angle_n=np.full(n, 4)))
             yield ("angle", key, "per"), 0.0, g, h
         else:
             zero = np.zeros(n, int)
-            ga, ha = _grad_hess(x, _sub(s, angle_idx=idx, angle_t0=np.zeros(n), angle_k=np.ones(n), angle_n=zero))
-            g1, h1 = _grad_hess(x, _sub(s, angle_idx=idx, angle_t0=np.ones(n), angle_k=np.ones(n), angle_n=zero))
+            ga, ha = grad_hess(x, _sub(s, angle_idx=idx, angle_t0=np.zeros(n), angle_k=np.ones(n), angle_n=zero))
+            g1, h1 = grad_hess(x, _sub(s, angle_idx=idx, angle_t0=np.ones(n), angle_k=np.ones(n), angle_n=zero))
             yield ("angle", key, "a"), 0.0, ga, ha
             yield ("angle", key, "b"), -np.inf, g1 - ga, h1 - ha
     n_prop = len(a.torsion_keys)
@@ -292,13 +287,13 @@ def basis_functions(x, a, classes):
             sel[:n_prop] = (gkeys == key) & (s.tors_n[:n_prop] == period)
             if not sel.any():
                 continue
-            g, h = _grad_hess(x, _sub(s, tors_idx=s.tors_idx[sel], tors_v=s.tors_v[sel], tors_n=s.tors_n[sel], tors_gamma=s.tors_gamma[sel], tors_improper=np.zeros(int(sel.sum()), bool)))
+            g, h = grad_hess(x, _sub(s, tors_idx=s.tors_idx[sel], tors_v=s.tors_v[sel], tors_n=s.tors_n[sel], tors_gamma=s.tors_gamma[sel], tors_improper=np.zeros(int(sel.sum()), bool)))
             yield ("torsion", key, period), -np.inf, g, h
     imp_types = [a.types[c] for c in a.improper_centers for _ in range(3)]
     for t in sorted(set(imp_types)):
         sel = np.zeros(len(s.tors_v), bool)
         sel[n_prop:] = np.array(imp_types) == t
-        g, h = _grad_hess(x, _sub(s, tors_idx=s.tors_idx[sel], tors_v=s.tors_v[sel], tors_n=s.tors_n[sel], tors_gamma=s.tors_gamma[sel], tors_improper=np.ones(int(sel.sum()), bool)))
+        g, h = grad_hess(x, _sub(s, tors_idx=s.tors_idx[sel], tors_v=s.tors_v[sel], tors_n=s.tors_n[sel], tors_gamma=s.tors_gamma[sel], tors_improper=np.ones(int(sel.sum()), bool)))
         yield ("improper", t, ""), 0.0, g, h
 
 
@@ -321,7 +316,7 @@ def bonded_system(train: list, hessians: dict, prov: ParameterSet, classes: dict
         s = a.system
         n3 = x.size
         tri = np.triu_indices(n3)
-        g_nb, h_nb = _grad_hess(x, _sub(s, pair_idx=s.pair_idx, pair_rmin=s.pair_rmin, pair_eps=s.pair_eps, pair_qq=s.pair_qq))
+        g_nb, h_nb = grad_hess(x, _sub(s, pair_idx=s.pair_idx, pair_rmin=s.pair_rmin, pair_eps=s.pair_eps, pair_qq=s.pair_qq))
         target = np.concatenate([-W_GRAD * g_nb, (hessians[rec["id"]] - h_nb)[tri]])
         for name, lb, g, h in basis_functions(x, a, classes):
             if name not in columns:
@@ -354,13 +349,34 @@ def _column_scaled(a_mat):
 
 
 def solve_bonded(a_mat, b_vec, lower) -> np.ndarray:
+    """Least squares with some unknowns bounded below by zero.
+
+    Active-set method on the normal equations: unknowns at the bound are fixed
+    to zero, the others solved directly, until the optimality conditions hold.
+    """
     # Scale every column to unit norm: the unknowns span four orders of
-    # magnitude (bond k ~ 1e3, torsion barriers ~ 1), which stalls LSMR.
+    # magnitude (bond k ~ 1e3, torsion barriers ~ 1).
     scaled, norms = _column_scaled(a_mat)
-    lb = np.array(lower) * norms  # 0 and -inf are unchanged by the scaling
-    result = lsq_linear(scaled, b_vec, bounds=(lb, np.inf), lsq_solver="lsmr",
-                        lsmr_tol=1e-12, tol=1e-12, max_iter=500, lsmr_maxiter=20000)
-    return result.x / norms
+    gram = (scaled.T @ scaled).toarray()
+    rhs = scaled.T @ b_vec
+    # Settles the combinations the data leave open at their smallest values.
+    gram[np.diag_indices_from(gram)] += 1e-10
+    lower = np.asarray(lower, float)
+    bounded = np.isfinite(lower)
+    if np.any(lower[bounded] != 0.0):
+        raise ValueError("only lower bounds of zero are supported")
+    free = np.ones(len(rhs), bool)
+    tol = 1e-9 * max(float(np.abs(rhs).max(initial=0.0)), 1.0)
+    for step in range(2000):
+        x = np.zeros(len(rhs))
+        x[free] = cho_solve(cho_factor(gram[np.ix_(free, free)]), rhs[free])
+        wrong = bounded & np.where(free, x < 0.0, gram @ x - rhs < -tol)
+        if not wrong.any():
+            return x / norms
+        if step > 50:  # one at a time: slower, but it cannot cycle
+            wrong[: np.nonzero(wrong)[0][-1]] = False
+        free ^= wrong
+    raise RuntimeError("bounded least squares did not converge")
 
 
 def fit_bonded(train: list, hessians: dict, prov: ParameterSet, classes: dict):
@@ -369,22 +385,6 @@ def fit_bonded(train: list, hessians: dict, prov: ParameterSet, classes: dict):
 
 
 # --- 2a. stretch-bend cross terms -------------------------------------------
-
-
-def _local_grad_hess(x, system, atoms, delta=1e-4):
-    """Gradient and Hessian of terms that involve only *atoms*."""
-    hess = np.zeros((x.size, x.size))
-    y = x.copy()
-    for atom in atoms:
-        for c in range(3):
-            keep = y[atom, c]
-            y[atom, c] = keep + delta
-            gp = energy_and_gradient(y, system)[1].ravel()
-            y[atom, c] = keep - delta
-            gm = energy_and_gradient(y, system)[1].ravel()
-            y[atom, c] = keep
-            hess[3 * atom + c] = (gp - gm) / (2.0 * delta)
-    return energy_and_gradient(x, system)[1].ravel(), 0.5 * (hess + hess.T)
 
 
 def stretch_bend_columns(spans: list, bonds: dict, angles: dict, n_rows: int):
@@ -422,7 +422,7 @@ def stretch_bend_columns(spans: list, bonds: dict, angles: dict, n_rows: int):
             sub = _sub(s, sb_idx=idx, sb_r0=np.array([it[1] for it in items]),
                        sb_t0=np.array([it[2] for it in items]),
                        sb_k=np.array([it[3] for it in items]))
-            g, h = _local_grad_hess(x, sub, sorted(set(idx.ravel().tolist())))
+            g, h = grad_hess(x, sub)
             vec = np.concatenate([W_GRAD * g, h[tri]])
             nz = np.nonzero(np.abs(vec) > 1e-10)[0]
             col = names.setdefault(name, len(names))
@@ -479,27 +479,6 @@ def pi_site(params: ParameterSet, t: str) -> str:
     return f"{info['element']}{info['pi_electrons']}"
 
 
-def _pi_grad_hess(x, system, atoms, delta=1e-4):
-    """Gradient and Hessian of the pi term alone (only *atoms* move it)."""
-    def grad(y):
-        g = np.zeros_like(y)
-        _pi_term(y, system, g)
-        return g.ravel()
-
-    hess = np.zeros((x.size, x.size))
-    y = x.copy()
-    for atom in atoms:
-        for c in range(3):
-            keep = y[atom, c]
-            y[atom, c] = keep + delta
-            gp = grad(y)
-            y[atom, c] = keep - delta
-            gm = grad(y)
-            y[atom, c] = keep
-            hess[3 * atom + c] = (gp - gm) / (2.0 * delta)
-    return grad(x), 0.5 * (hess + hess.T)
-
-
 def fit_pi(prov: ParameterSet, a_mat, b_vec, spans: list, max_nfev: int = 15, log=print):
     """Fit the Hueckel pi parameters by variable projection.
 
@@ -522,33 +501,34 @@ def fit_pi(prov: ParameterSet, a_mat, b_vec, spans: list, max_nfev: int = 15, lo
             lengths[name].append(float(np.linalg.norm(x[i] - x[j])))
         sites = [pi_site(prov, a.types[i]) for i in s.pi_atoms]
         moved = sorted(set(s.pi_atoms.tolist()) | set(s.pi_path_idx.ravel().tolist()))
-        mols.append((s, x, offset, pairs, sites, moved, np.triu_indices(x.size)))
+        xs = displaced(x, moved).reshape((-1,) + x.shape)
+        geometry = PiGeometry(np.concatenate([x[None], xs]), s)
+        mols.append((geometry, offset, pairs, sites, moved, np.triu_indices(x.size)))
     if not mols:
         return None
     pair_names = sorted(lengths)
     rref = {name: float(np.mean(v)) for name, v in lengths.items()}
-    site_names = sorted({c for m in mols for c in m[4]} - {"C1"})
+    site_names = sorted({c for m in mols for c in m[3]} - {"C1"})
     n_pair, n_site = len(pair_names), len(site_names)
     pair_col = {n: k for k, n in enumerate(pair_names)}
     site_col = {n: n_pair + k for k, n in enumerate(site_names)}
 
-    def systems(p):
-        for s, x, offset, pairs, sites, moved, tri in mols:
-            yield _sub(
-                s, pi_atoms=s.pi_atoms, pi_occ=s.pi_occ, pi_bond=s.pi_bond,
-                pi_path_idx=s.pi_path_idx, pi_path_bond=s.pi_path_bond,
-                pi_beta=np.array([p[pair_col[n]] for n in pairs]),
-                pi_delta=np.full(len(pairs), p[-1]),
-                pi_rref=np.array([rref[n] for n in pairs]),
-                pi_alpha=np.array([p[site_col[c]] if c in site_col else 0.0 for c in sites]),
-            ), x, offset, moved, tri
+    def pi_rows(mol, p):
+        """Gradient and Hessian rows of one molecule."""
+        geometry, _offset, pairs, sites, moved, tri = mol
+        grads = geometry.gradients(
+            alpha=np.array([p[site_col[c]] if c in site_col else 0.0 for c in sites]),
+            beta=np.array([p[pair_col[n]] for n in pairs]),
+            delta=p[-1], rref=np.array([rref[n] for n in pairs]),
+        )
+        h = assemble(grads[1:], moved, grads[0].size)
+        return np.concatenate([W_GRAD * grads[0].ravel(), h[tri]])
 
     def pi_vector(p):
         out = np.zeros(len(b_vec))
-        for s, x, offset, moved, tri in systems(p):
-            g, h = _pi_grad_hess(x, s, moved)
-            vec = np.concatenate([W_GRAD * g, h[tri]])
-            out[offset : offset + len(vec)] = vec
+        for mol in mols:
+            rows = pi_rows(mol, p)
+            out[mol[1] : mol[1] + len(rows)] = rows
         return out
 
     scaled, _norms = _column_scaled(a_mat)
@@ -557,7 +537,7 @@ def fit_pi(prov: ParameterSet, a_mat, b_vec, spans: list, max_nfev: int = 15, lo
     val, vec = val[keep], vec[:, keep]
 
     def project(t):  # the part of t the bonded terms cannot absorb
-        return t - scaled @ (vec @ ((vec.T @ (scaled.T @ t)) / val))
+        return t - scaled @ (vec @ (((scaled.T @ t).T @ vec) / val).T)
 
     p0 = np.concatenate([np.full(n_pair, PI_BETA0), np.zeros(n_site), [PI_DELTA0]])
     lower = np.concatenate([np.full(n_pair, 1.0), np.full(n_site, -80.0), [0.5]])
@@ -565,11 +545,27 @@ def fit_pi(prov: ParameterSet, a_mat, b_vec, spans: list, max_nfev: int = 15, lo
     # Weak pull to the start values settles parameters the data do not determine.
     pull = np.concatenate([np.full(n_pair, 0.02), np.full(n_site, 0.05), [1.0]])
 
+    diff = np.concatenate([np.full(n_pair + n_site, 0.05), [0.002]])
+
     def residual(p):
-        return np.concatenate([project(b_vec - pi_vector(p)), pull * (p - p0)])
+        out = np.concatenate([project(b_vec - pi_vector(p)), pull * (p - p0)])
+        log(f"  residual {np.sqrt(np.mean(out**2)):.4f}")
+        return out
+
+    def jacobian(p):
+        """Central differences; a molecule is evaluated only for its own classes."""
+        out = np.zeros((len(b_vec), len(p)))
+        for mol in mols:
+            used = {pair_col[n] for n in mol[2]} | {site_col[c] for c in mol[3] if c in site_col}
+            for k in sorted(used | {len(p) - 1}):
+                step = np.zeros(len(p))
+                step[k] = diff[k]
+                rows = (pi_rows(mol, p + step) - pi_rows(mol, p - step)) / (2.0 * diff[k])
+                out[mol[1] : mol[1] + len(rows), k] = rows
+        return np.vstack([-project(out), np.diag(pull)])
 
     log(f"pi fit: {len(mols)} molecules, {len(p0)} parameters")
-    sol = least_squares(residual, p0, bounds=(lower, upper), diff_step=1e-3,
+    sol = least_squares(residual, p0, jac=jacobian, bounds=(lower, upper),
                         x_scale=np.concatenate([np.full(n_pair, 20.0), np.full(n_site, 10.0), [0.5]]),
                         max_nfev=max_nfev)
     p = sol.x
@@ -716,9 +712,29 @@ def fit_increments(train: list, data: dict) -> float | None:
 # --- report -----------------------------------------------------------------
 
 
+def _angle(x, i, j, k):
+    u, v = x[i] - x[j], x[k] - x[j]
+    c = np.dot(u, v) / np.linalg.norm(u) / np.linalg.norm(v)
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+
+
+def _errors(x0, system, h_dft):
+    """Bond, angle and frequency errors of one molecule (runs in a worker)."""
+    x1, _ = optimize(x0, system, max_iter=5000, f_tol=1e-3)
+    bond = [np.linalg.norm(x1[i] - x1[j]) - np.linalg.norm(x0[i] - x0[j]) for i, j in system.bond_idx]
+    angle = [_angle(x1, *t) - _angle(x0, *t) for t in system.angle_idx]
+    freq = []
+    n_vib = max(x0.size - 6, 0)
+    if h_dft is not None and len(x0) > 2 and n_vib:
+        f_dft = frequencies_from_hessian(h_dft, system.masses)
+        f_ff = frequencies_from_hessian(grad_hess(x1, system)[1], system.masses)
+        freq = list(np.sort(f_ff)[-n_vib:] - np.sort(f_dft)[-n_vib:])
+    return bond, angle, freq
+
+
 def evaluate(items: list, hessians: dict, params: ParameterSet) -> dict:
     """Optimize each molecule from its DFT geometry and compare with DFT."""
-    bond_err, angle_err, freq_err, covered, refused = [], [], [], 0, []
+    tasks, covered, refused = [], 0, []
     for rec, mol in items:
         try:
             a = assign(mol, params)
@@ -726,31 +742,16 @@ def evaluate(items: list, hessians: dict, params: ParameterSet) -> dict:
             refused.append((rec["id"], rec["smiles"], getattr(exc, "missing", [str(exc)])[:3]))
             continue
         covered += 1
-        x0 = np.array(rec["coords"])
-        if len(x0) < 2:
-            continue
-        x1, _ = optimize(x0, a.system, max_iter=5000, f_tol=1e-3)
-        for i, j in a.system.bond_idx:
-            bond_err.append(np.linalg.norm(x1[i] - x1[j]) - np.linalg.norm(x0[i] - x0[j]))
+        if len(rec["coords"]) > 1:
+            tasks.append((np.array(rec["coords"]), a.system, hessians.get(rec["id"])))
+    results = pmap(_errors, tasks)
 
-        def ang(x, i, j, k):
-            u, v = x[i] - x[j], x[k] - x[j]
-            return math.degrees(math.acos(max(-1.0, min(1.0, np.dot(u, v) / np.linalg.norm(u) / np.linalg.norm(v)))))
-
-        for i, j, k in a.system.angle_idx:
-            angle_err.append(ang(x1, i, j, k) - ang(x0, i, j, k))
-        if rec["id"] in hessians and len(x0) > 2:
-            f_dft = frequencies_from_hessian(hessians[rec["id"]], a.system.masses)
-            f_ff = frequencies_from_hessian(hessian(x1, a.system), a.system.masses)
-            n_vib = max(len(f_dft) - 6, 0)
-            if n_vib:
-                freq_err.extend(np.sort(f_ff)[-n_vib:] - np.sort(f_dft)[-n_vib:])
-
-    def rms(v):
+    def rms(part):
+        v = [e for r in results for e in r[part]]
         return float(np.sqrt(np.mean(np.square(v)))) if len(v) else float("nan")
 
     return {"n": len(items), "covered": covered, "refused": refused,
-            "bond_rmsd": rms(bond_err), "angle_rmsd": rms(angle_err), "freq_rmsd": rms(freq_err)}
+            "bond_rmsd": rms(0), "angle_rmsd": rms(1), "freq_rmsd": rms(2)}
 
 
 def fit(records: list, hessians: dict, skeleton: dict, use_pi: bool = True,
@@ -768,6 +769,11 @@ def fit(records: list, hessians: dict, skeleton: dict, use_pi: bool = True,
                 mols[r["id"]] = mol
             except ParameterError as exc:
                 untyped.append((r, str(exc)))
+    start = time.time()
+
+    def log(text):
+        print(f"[{time.time() - start:6.1f} s] {text}", flush=True)
+
     train = [(r, mols[r["id"]]) for r in usable if r["kind"] == "train" and r["id"] in mols]
     valid = [(r, mols[r["id"]]) for r in usable if r["kind"] == "validate" and r["id"] in mols]
     scans = [r for r in usable if r["kind"] == "scan"]
@@ -782,12 +788,14 @@ def fit(records: list, hessians: dict, skeleton: dict, use_pi: bool = True,
     prov = ParameterSet(prov.data)
     classes = angle_classes(train, prov)
     columns, lower, a_mat, b_vec, spans = bonded_system(train, hessians, prov, classes)
-    pi_fit = fit_pi(prov, a_mat, b_vec, spans) if use_pi else None
+    log(f"bonded system: {a_mat.shape[0]} equations, {a_mat.shape[1]} unknowns")
+    pi_fit = fit_pi(prov, a_mat, b_vec, spans, log=log) if use_pi else None
     target = b_vec - pi_fit["vector"] if pi_fit else b_vec
     sol = solve_bonded(a_mat, target, lower)
     cross, cross_dropped = {}, []
     if use_sb:
         sol, cross, cross_dropped = fit_stretch_bend(a_mat, target, lower, columns, spans, sol)
+    log("bonded terms solved")
     bonds, angles, torsions, impropers, dropped = tables_from_solution(columns, sol)
     cross = {k: v for k, v in cross.items() if k in angles}
     dropped += cross_dropped
@@ -822,8 +830,10 @@ def fit(records: list, hessians: dict, skeleton: dict, use_pi: bool = True,
     scan_rmse = fit_scans(scans, data)
     inc_rmse = fit_increments(train, data)
 
+    log("evaluating against DFT")
     params = ParameterSet(data)
     stats = {"train": evaluate(train, hessians, params), "validate": evaluate(valid, hessians, params)}
+    log("evaluated")
     data["fit_statistics"] = {
         name: {k: (round(v, 4) if isinstance(v, float) else v) for k, v in s.items() if k != "refused"}
         for name, s in stats.items()
