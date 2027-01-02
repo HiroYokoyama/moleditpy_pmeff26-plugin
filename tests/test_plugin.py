@@ -13,7 +13,11 @@ def test_initialize_registers_everything_and_no_metal_override():
     name = ctx.register_optimization_method.call_args[0][0]
     assert name.startswith("PMEFF26") and plugin.PLUGIN_VERSION in name
     tools = [c[0][0] for c in ctx.add_analysis_tool.call_args_list]
-    assert tools == ["PMEFF26 Single-Point Energy", "PMEFF26 Vibrational Analysis"]
+    assert tools == [
+        "PMEFF26 Single-Point Energy",
+        "PMEFF26 Vibrational Analysis",
+        "PMEFF26 IR Spectrum",
+    ]
     menus = [c[0][0] for c in ctx.add_menu_action.call_args_list]
     assert menus == ["Settings/PMEFF26 Setting"]
     assert not any("Override" in m for m in menus)

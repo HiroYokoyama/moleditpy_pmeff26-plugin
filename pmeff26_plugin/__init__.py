@@ -8,7 +8,8 @@ H, B, C, N, O, F, Si, P, S, Cl, Br and I. A molecule that needs a parameter
 the file does not contain is refused: there is no generic fallback.
 
 Registers an **Optimize 3D** method, a **single-point energy** tool, a
-**vibrational analysis** tool (frequencies in cm^-1) and a settings entry.
+**vibrational analysis** tool (frequencies in cm^-1), an approximate **IR
+spectrum** and a settings entry.
 See ``core.py`` for the energy function and ``assign.py`` for the typing.
 """
 
@@ -85,6 +86,9 @@ def initialize(context):
     )
     context.add_analysis_tool(
         "PMEFF26 Vibrational Analysis", lambda: _check_minimum(context)
+    )
+    context.add_analysis_tool(
+        "PMEFF26 IR Spectrum", lambda: _open_ir_spectrum(context)
     )
     context.add_menu_action(
         "Settings/PMEFF26 Setting",
@@ -250,8 +254,8 @@ def _show_energy(context) -> None:
     )
 
 
-def _check_minimum(context) -> None:
-    """Report harmonic frequencies and whether the geometry is a minimum."""
+def _vibrations(context):
+    """Frequencies and IR intensities of the current molecule, or None."""
     from .forcefield import OptimizationCancelled, ParameterError, check_minimum
 
     mol = context.current_molecule
@@ -278,8 +282,32 @@ def _check_minimum(context) -> None:
         return
     if result is None:
         _status(context, "PMEFF26: molecule has no 3D coordinates.", 4000)
-        return
+    return result
 
+
+def _open_ir_spectrum(context) -> None:
+    """Compute the vibrations and show the approximate IR spectrum directly."""
+    result = _vibrations(context)
+    if result is None:
+        return
+    if result.get("intensities") is None or not len(result["frequencies"]):
+        _status(context, "PMEFF26: no IR intensities for this molecule.", 5000)
+        return
+    if result["max_force"] >= 1e-2 or result["num_imaginary"]:
+        _status(
+            context,
+            "PMEFF26: the geometry is not a PMEFF26 minimum; optimize with PMEFF26 "
+            "first for a meaningful spectrum.",
+            10000,
+        )
+    _show_spectrum(context, result["frequencies"], result["intensities"])
+
+
+def _check_minimum(context) -> None:
+    """Report harmonic frequencies and whether the geometry is a minimum."""
+    result = _vibrations(context)
+    if result is None:
+        return
     stationary = result["max_force"] < 1e-2
     if result["num_imaginary"]:
         verdict = f"{result['num_imaginary']} imaginary mode(s): not a minimum."

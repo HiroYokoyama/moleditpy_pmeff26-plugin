@@ -86,6 +86,7 @@ has run on the reference data.
 | **PMEFF26** geometry optimization | Right-click the *Optimize 3D* button |
 | **PMEFF26 Single-Point Energy** (per-term table, estimated DFT energy) | *Analysis* menu |
 | **PMEFF26 Vibrational Analysis** (cm⁻¹, minimum/saddle verdict, approximate IR intensities and spectrum) | *Analysis* menu |
+| **PMEFF26 IR Spectrum** (approximate; also from the vibrational analysis window) | *Analysis* menu |
 | **PMEFF26 Settings…** (optimization step budget) | *Settings* menu |
 
 Calculations run in a background thread with a cancel button; cancelling
