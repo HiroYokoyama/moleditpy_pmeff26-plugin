@@ -58,16 +58,19 @@ class MissingParameterError(ParameterError):
 
 
 def bond_key(a: str, b: str, symbol: str) -> str:
+    """Table key of a bond between two types."""
     a, b = sorted((a, b))
     return f"{a}{symbol}{b}"
 
 
 def angle_key(a: str, center: str, c: str, ring: int = 0) -> str:
+    """Table key of an angle, with its small-ring size if any."""
     a, c = sorted((a, c))
     return f"{a}|{center}|{c}" + (f"@{ring}" if ring else "")
 
 
 def torsion_key(a: str, b: str, c: str, d: str, symbol: str) -> str:
+    """Table key of a torsion, independent of the direction it is read in."""
     if (b, a) > (c, d):
         a, b, c, d = d, c, b, a
     return f"{a}|{b}{symbol}{c}|{d}"
@@ -106,6 +109,7 @@ class ParameterSet:
 
     @classmethod
     def load(cls, path: Optional[Path] = None) -> "ParameterSet":
+        """Read a parameter file (the shipped one by default)."""
         path = Path(path) if path is not None else DEFAULT_FILE
         try:
             with open(path, "r", encoding="utf-8") as fh:
@@ -117,9 +121,11 @@ class ParameterSet:
         return cls(data, str(path))
 
     def is_linear(self, type_name: str) -> bool:
+        """Whether bonds of this type carry no torsions."""
         return bool(self.type_info.get(type_name, {}).get("linear"))
 
     def is_planar(self, type_name: str) -> bool:
+        """Whether this type takes an out-of-plane term."""
         return bool(self.type_info.get(type_name, {}).get("planar"))
 
     def pi_electrons(self, type_name: str) -> Optional[int]:

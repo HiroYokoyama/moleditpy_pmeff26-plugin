@@ -100,6 +100,7 @@ class System:
 
     @property
     def num_atoms(self) -> int:
+        """Number of atoms."""
         return len(self.masses)
 
 
@@ -315,6 +316,7 @@ def energy_and_gradient(
 
 
 def energy_components(coords: np.ndarray, system: System) -> Dict[str, float]:
+    """Energy of each term in kcal/mol, plus ``total``."""
     parts: Dict[str, float] = {}
     total, _ = energy_and_gradient(coords, system, parts)
     parts["total"] = total
@@ -326,6 +328,7 @@ def energy_components(coords: np.ndarray, system: System) -> Dict[str, float]:
 
 @dataclass
 class OptimizeResult:
+    """Outcome of one optimization."""
     converged: bool
     energy: float
     steps: int
@@ -334,6 +337,7 @@ class OptimizeResult:
 
 @dataclass
 class OptimizationProgress:
+    """State reported to the progress callback."""
     step: int
     max_iter: int
     energy: float

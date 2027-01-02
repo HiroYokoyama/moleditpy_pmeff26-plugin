@@ -14,7 +14,7 @@ from typing import Any, Callable, Optional, Tuple
 import numpy as np
 
 from .assign import Assignment, assign
-from .core import (  # noqa: F401  (re-exported)
+from .core import (  # noqa: F401  pylint: disable=unused-import  (re-exported)
     OptimizationCancelled,
     OptimizationProgress,
     OptimizeResult,

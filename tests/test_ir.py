@@ -83,3 +83,27 @@ def test_spectrum_places_the_scaled_peak():
     grid = np.arange(400.0, 4001.0)
     y = broaden([1000.0, -50.0], [10.0, 99.0], grid, scale=0.96, width=10.0)
     assert grid[y.argmax()] == 960.0 and y.max() == pytest.approx(10.0)
+
+
+def test_line_spectrum_is_on_by_default_and_peaks_point_down():
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication, QCheckBox
+
+    from pmeff26_plugin.spectrum_dialog import SpectrumPlot, show_spectrum
+
+    app = QApplication.instance() or QApplication([])
+    dialog = show_spectrum([1000.0, 5000.0], [100.0, 1.0])
+    plot = dialog.findChild(SpectrumPlot)
+    box = dialog.findChild(QCheckBox)
+    assert box.isChecked() and plot.show_lines
+    assert plot.lines() == [(960.0, 100.0)]
+    box.setChecked(False)
+    assert not plot.show_lines
+    plot.resize(700, 400)
+    image = plot.grab().toImage()
+    column = int(round((12 + (4000 - 960) / 3600 * (plot.width() - 24)) * image.devicePixelRatio()))
+    dark = [row for row in range(image.height() // 2, int(image.height() * 0.9))
+            if image.pixelColor(column, row).blue() > image.pixelColor(column, row).red() + 40]
+    assert dark, "the peak should reach into the lower half"
+    dialog.close()
+    app.processEvents()

@@ -6,11 +6,20 @@ A [MoleditPy](https://github.com/HiroYokoyama/python_molecular_editor) plugin
 providing **PMEFF26**, a DFT-fitted molecular force field that runs entirely in
 Python (NumPy + RDKit).
 
-> **Status: engine complete, parameters not fitted yet.** The reference
-> wB97X-D/def2-TZVP calculations are still running. Until
-> `pmeff26_plugin/parameters/pmeff26.json` is filled by the fit, PMEFF26
-> refuses every molecule. No accuracy figures exist yet; they will come from
-> the held-out validation set and be reported here.
+> **Status: first parameter set, not released.** On validation molecules that
+> were not fitted, against wB97X-D/def2-TZVP: bond lengths 0.009 Å, angles
+> 1.7°, harmonic frequencies 39 cm⁻¹ (RMSD, 43 of 60 molecules; the other 17
+> need parameters still being calculated). Conformer energies are not yet
+> validated. See the [comparison with MMFF94 and UFF](reference/compare_report.md).
+
+## IR spectrum (approximate)
+
+![Ethyl acetate IR spectrum, DFT and PMEFF26](https://raw.githubusercontent.com/HiroYokoyama/moleditpy_pmeff26-plugin/main/docs/ir_dft_vs_pmeff26.png)
+
+Ethyl acetate, a validation molecule: DFT (top) and PMEFF26 (bottom), both
+with a frequency scale of 0.96. Red sticks are the individual modes. Treat it
+as a guide: here the C=O band is 57 cm⁻¹ too high and the band near 1060 cm⁻¹
+is much too weak.
 
 ## What PMEFF26 is
 
@@ -76,7 +85,7 @@ has run on the reference data.
 |---|---|
 | **PMEFF26** geometry optimization | Right-click the *Optimize 3D* button |
 | **PMEFF26 Single-Point Energy** (per-term table, estimated DFT energy) | *Analysis* menu |
-| **PMEFF26 Vibrational Analysis** (cm⁻¹, minimum/saddle verdict) | *Analysis* menu |
+| **PMEFF26 Vibrational Analysis** (cm⁻¹, minimum/saddle verdict, approximate IR intensities and spectrum) | *Analysis* menu |
 | **PMEFF26 Settings…** (optimization step budget) | *Settings* menu |
 
 Calculations run in a background thread with a cancel button; cancelling
@@ -114,7 +123,7 @@ geometries, Hessians, dipoles and torsion scans, fits the parameters and
 writes the parameter file plus `reference/fit_report.md`. The fit matches the
 force-field gradient and Hessian to DFT at every training minimum by linear
 least squares; held-out validation molecules are only used for the report.
-The π term is not fitted by this script yet.
+The π term and a separate charge-flux model for IR intensities are fitted too.
 
 See [HANDOFF.md](HANDOFF.md) for the current state, the remaining steps and
 the known gaps.
