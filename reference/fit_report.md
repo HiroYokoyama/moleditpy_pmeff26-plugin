@@ -1,79 +1,80 @@
 # PMEFF26 fit report
 
 Reference: wB97X-D/def2-TZVP (GAMESS).  Training molecules: 449; validation: 60; scans: 61.
-Parameters: 265 bonds, 545 angles, 108 torsion classes, 9 impropers, 242 charge increments.
+Parameters: 265 bonds, 545 angles, 108 torsion classes (62 specific), 9 impropers, 242 charge increments.
 
 | set | molecules | covered | bond RMSD (A) | angle RMSD (deg) | frequency RMSD (cm-1) |
 |---|---|---|---|---|---|
-| train | 449 | 442 | 0.0125 | 2.28 | 60 |
-| validate | 60 | 43 | 0.0092 | 1.74 | 39 |
+| train | 449 | 442 | 0.0085 | 1.59 | 56 |
+| validate | 60 | 43 | 0.0058 | 1.14 | 37 |
 
 Errors are force-field-optimized geometry and frequencies against DFT. The validation row is the honest accuracy figure: those molecules were not fitted.
 
-DFT-referenced energy increments: training RMSE 30.73 kcal/mol.
+DFT-referenced energy increments: training RMSE 5.09 kcal/mol.
 
-van der Waals refit on 810 dimer points (45 pairs): interaction-energy RMSE 0.83 -> 0.32 kcal/mol (points with E_int < 5). Classes: H, C, N, hx, O, F, Si, P, S, Cl, Br, B, I.
+van der Waals refit on 810 dimer points (45 pairs): interaction-energy RMSE 0.87 -> 0.30 kcal/mol (points with E_int < 5). Classes: H, C, N, hx, O, F, Si, P, S, Cl, Br, B, I.
 
-Stretch-bend cross terms: 479 angle classes.
+Stretch-bend cross terms: 477 angle classes.
 
-pi-electron term fitted on 159 molecules: unexplained gradient/Hessian residual 43.335 -> 32.297 (RMS; before = conventional terms only). delta = 3.196 1/A.
+pi-electron term fitted on 159 molecules: unexplained gradient/Hessian residual 41.881 -> 30.387 (RMS; before = conventional terms only). delta = 3.259 1/A.
 
 | pi bond class | beta (kcal/mol) | rref (A) |
 |---|---|---|
-| B~C | 11.2 | 1.540 |
-| B~N | 22.1 | 1.419 |
-| C~C | 33.3 | 1.383 |
-| C~N | 28.1 | 1.343 |
-| C~O | 38.6 | 1.217 |
-| C~S | 15.4 | 1.685 |
-| N~N | 25.4 | 1.309 |
-| N~O | 30.7 | 1.213 |
-| N~S | 10.1 | 1.636 |
+| B~C | 6.8 | 1.540 |
+| B~N | 20.5 | 1.419 |
+| C~C | 31.9 | 1.383 |
+| C~N | 27.6 | 1.343 |
+| C~O | 37.3 | 1.217 |
+| C~S | 14.7 | 1.685 |
+| N~N | 25.3 | 1.309 |
+| N~O | 31.1 | 1.213 |
+| N~S | 10.4 | 1.636 |
 
-On-site energies relative to carbon (kcal/mol): B0 -5.7, N1 -8.4, N2 -34.6, O1 -32.5, O2 -41.4, S1 -8.7, S2 -0.9.
+On-site energies relative to carbon (kcal/mol): B0 -12.9, N1 -9.0, N2 -33.1, O1 -35.1, O2 -38.8, S1 -10.9, S2 -0.8.
 
 IR intensities: charge-flux model fitted to the dipole derivatives of 442 training molecules; the energy does not use it.
 
 ## Torsion scan fit (RMSE, kcal/mol)
 
-- `*|b2~c2|*`: 0.49
-- `*|c2-c3|*`: 0.82
-- `*|c2-oh|*`: 1.07
-- `*|c2-os|*`: 1.18
-- `*|c2-s2|*`: 0.48
-- `*|c2~c2|*`: 0.54
-- `*|c2~ca|*`: 0.24
-- `*|c2~nam|*`: 0.97
-- `*|c3-c3|*`: 0.96
+- `*|b2~c2|*`: 0.17
+- `*|c2-c3|*`: 0.06
+- `*|c2-oh|*`: 0.05
+- `*|c2-os|*`: 0.15
+- `*|c2-s2|*`: 0.15
+- `*|c2~c2|*`: 0.14
+- `*|c2~ca|*`: 0.13
+- `*|c2~nam|*`: 0.54
+- `*|c3-c3|*`: 0.13
 - `*|c3-ca|*`: 0.01
-- `*|c3-n3|*`: 0.39
-- `*|c3-nam|*`: 0.07
-- `*|c3-no|*`: 0.25
-- `*|c3-oh|*`: 0.34
-- `*|c3-os|*`: 0.61
-- `*|c3-p3|*`: 0.04
-- `*|c3-s2|*`: 0.43
-- `*|c3-s3|*`: 0.10
+- `*|c3-n3|*`: 0.11
+- `*|c3-nam|*`: 0.01
+- `*|c3-no|*`: 0.05
+- `*|c3-oh|*`: 0.01
+- `*|c3-os|*`: 0.03
+- `*|c3-p3|*`: 0.03
+- `*|c3-s2|*`: 0.02
+- `*|c3-s3|*`: 0.03
 - `*|c3-si|*`: 0.02
 - `*|ca-oh|*`: 0.06
-- `*|ca-os|*`: 0.10
-- `*|ca-s2|*`: 0.04
-- `*|ca~nh|*`: 0.38
-- `*|ca~no|*`: 0.10
-- `*|n3-n3|*`: 0.44
-- `*|n3-oh|*`: 0.08
-- `*|os-si|*`: 0.15
-- `*|s2-s2|*`: 0.19
+- `*|ca-os|*`: 0.16
+- `*|ca-s2|*`: 0.03
+- `*|ca~nh|*`: 0.22
+- `*|ca~no|*`: 0.13
+- `*|n3-n3|*`: 0.59
+- `*|n3-oh|*`: 0.14
+- `*|os-si|*`: 0.12
+- `*|s2-s2|*`: 0.15
 - `*|si-si|*`: 0.01
 
 ## Terms left out (not determined by the data)
 
 - angle c1|n2|c3 (k=0.0)
 - angle c1|n2|hx (k=0.0)
-- angle c2r3|c3r3|c3r3@3 (k=11.3)
+- angle c2r3|c3r3|c3r3@3 (k=0.0)
 - angle c3r3|c2r3|c3r3@3 (k=0.0)
-- angle c3r3|s2r3|c3r3@3 (k=157.9)
+- angle c3r3|s2r3|c3r3@3 (k=169.1)
 - angle h|c3|li1 (k=0.0)
+- stretch-bend c2r3|c2r3|c3r3@3 (k=-417, 56)
 
 ## train: molecules not covered
 

@@ -7,14 +7,15 @@ Writes ``pmeff26_plugin/parameters/pmeff26.json`` and ``reference/fit_report.md`
 Deterministic and non-iterative, so it can run unattended:
 
 1. **Charges** - bond-charge increments by linear least squares on the DFT
-   dipole moments, lightly restrained to the Lowdin charges.
+   dipole moments, with an empirical-Bayes ridge scaled by the dipole residual.
 2. **Bonded terms** - the energy is linear in (k, k*x0) for bonds and angles
    and in the barriers of torsions and impropers, so one bounded linear
    least-squares problem matches, for every training molecule at its DFT
    minimum, the force-field gradient to zero and the force-field Hessian to
    the DFT Hessian (after subtracting the fixed non-bonded part).
-3. **Torsion scans** - for every scanned bond class the three Fourier
-   barriers are refit to the relaxed-scan energy profiles.
+3. **Torsion scans** - for every scanned bond class the generic barriers and
+   any specific 4-atom residual barriers are refit to the relaxed-scan energy
+   profiles, regularized toward zero.
 4. **Energy increments** - per-type and per-bond constants that reference the
    strain energy to the DFT total energy.
 
@@ -65,9 +66,13 @@ if level.NAME:
     LEVEL = f"{level.NAME}/def2-TZVP (GAMESS)"
 HARTREE_KCAL = 627.5095
 DEBYE_PER_EA = 4.80321
+BCI_PRIOR = 0.20  # prior scale (e) for empirical-Bayes ridge on dipole BCIs
+TORSION_PRIOR = 2.0  # prior scale (kcal/mol) for empirical-Bayes torsion restraint
 W_GRAD = 20.0  # weight of gradient rows relative to Hessian rows
 RIDGE_TORSION = 1.0
-RIDGE_SCAN = 0.1  # pull of the scan refit towards the Hessian-fitted barriers
+RIDGE_SCAN = 0.2  # pull of generic scan barriers toward zero
+RIDGE_SPECIFIC = 0.3  # pull of specific 4-atom scan residuals toward zero
+SPECIFIC_MIN = 0.02  # kcal/mol threshold to emit an exact a|b-c|d torsion entry
 RIDGE_SB = 0.02
 # Restraints of the bonded terms to values taken from the reference data.
 REST_X0 = {"bond": 3.0, "angle": 10.0}  # on k (x0 - mean DFT value)
@@ -141,17 +146,21 @@ def fit_charges(train: list, prov: ParameterSet) -> dict:
             centred = x - x.mean(axis=0)
             rows.append(DEBYE_PER_EA * centred.T @ inc)
             rhs.append(np.array(rec["dipole"]) - DEBYE_PER_EA * centred.T @ formal)
-        if rec.get("lowdin"):
-            rows.append(0.3 * inc)
-            rhs.append(0.3 * (np.array(rec["lowdin"]) - formal))
     if not keys or not rows:
         return {}
-    a_mat, b_vec = np.vstack(rows), np.concatenate(rhs)
-    a_mat = np.vstack([a_mat, 1e-3 * np.eye(len(keys))])
-    b_vec = np.concatenate([b_vec, np.zeros(len(keys))])
-    sol = np.linalg.lstsq(a_mat, b_vec, rcond=None)[0]
-    used = np.abs(np.vstack(rows)).sum(axis=0) > 0
-    return {k: round(float(v), 5) for k, v, u in zip(keys, sol, used) if u}
+    a_dip, b_dip = np.vstack(rows), np.concatenate(rhs)
+    eye = np.eye(len(keys))
+    zeros = np.zeros(len(keys))
+    # Empirical-Bayes ridge: negligible on noiseless synthetic dipoles,
+    # sigma / BCI_PRIOR on real DFT dipoles so null-space combinations
+    # (such as C-H + C-X on a methyl group) stay physical.
+    sol0 = np.linalg.lstsq(np.vstack([a_dip, 1e-3 * eye]),
+                           np.concatenate([b_dip, zeros]), rcond=None)[0]
+    sigma = float(np.sqrt(np.mean((a_dip @ sol0 - b_dip) ** 2)))
+    ridge = max(1e-3, sigma / BCI_PRIOR)
+    sol = np.linalg.lstsq(np.vstack([a_dip, ridge * eye]),
+                          np.concatenate([b_dip, zeros]), rcond=None)[0]
+    return {k: round(float(v), 5) for k, v in zip(keys, sol)}
 
 
 # --- 1b. van der Waals --------------------------------------------------------
@@ -390,6 +399,13 @@ def restrain(columns: dict, lower, a_mat, b_vec, spans: list, info: dict):
         return sparse.vstack([a_mat, rows]).tocsr(), np.concatenate([b_vec, rhs])
 
     sol = solve_bonded(*extended(), lower)
+    sigma = float(np.sqrt(np.mean((a_mat @ sol - b_vec) ** 2))) if a_mat.shape[0] else 0.0
+    tors_w = sigma / TORSION_PRIOR
+    if tors_w > 0.1:
+        for (kind, _key, _part), col in columns.items():
+            if kind == "torsion":
+                entries.append([(col, tors_w)])
+                rhs.append(0.0)
     groups = defaultdict(list)
     for (kind, key, part), col in columns.items():
         if part == "a" and sol[col] > (20.0 if kind == "bond" else 2.0):
@@ -678,8 +694,9 @@ def tables_from_solution(columns: dict, sol: np.ndarray):
 
 
 def fit_scans(scans: list, data: dict) -> dict:
-    """Refit generic torsion barriers of scanned bond classes; return RMSEs."""
+    """Refit generic and specific torsion barriers of scanned bond classes; return RMSEs."""
     from rdkit import Chem
+    from pmeff26_plugin.core import _dihedral
 
     groups = defaultdict(list)
     for rec in scans:
@@ -692,46 +709,87 @@ def fit_scans(scans: list, data: dict) -> dict:
         n_prop = len(a.torsion_keys)
         idx = a.system.tors_idx[:n_prop]
         on_bond = ((idx[:, 1] == j) & (idx[:, 2] == k)) | ((idx[:, 1] == k) & (idx[:, 2] == j))
-        keys = {generic(a.torsion_keys[t]) for t in np.nonzero(on_bond)[0]}
-        if len(keys) != 1:
+        gkeys = {generic(a.torsion_keys[t]) for t in np.nonzero(on_bond)[0]}
+        if len(gkeys) != 1:
             continue
-        key = keys.pop()
-        paths = np.unique(idx[on_bond], axis=0)
+        gkey = gkeys.pop()
+        seen: dict = {}
+        for t in np.nonzero(on_bond)[0]:
+            quad = tuple(int(v) for v in idx[t])
+            if quad not in seen:
+                seen[quad] = a.torsion_keys[t]
+        paths = np.array(list(seen.keys()))
+        path_keys = [seen[tuple(int(v) for v in q)] for q in paths]
+        unique_tkeys = sorted(set(path_keys))
         rest = copy.copy(a.system)
         rest.tors_v = a.system.tors_v.copy()
         rest.tors_v[:n_prop][on_bond] = 0.0
-        e_dft, e_rest, basis = [], [], []
-        from pmeff26_plugin.core import _dihedral
-
+        e_dft, e_rest, gen_basis = [], [], []
+        spec_basis = defaultdict(list)
         for pt in rec["points"]:
             x = np.array(pt["coords"])
             e_dft.append(pt["energy"] * HARTREE_KCAL)
             e_rest.append(energy_and_gradient(x, rest)[0])
             phi = _dihedral(x, paths)[0]
-            basis.append([np.mean(0.5 * (1.0 + np.cos(n * phi))) for n in (1, 2, 3)])
+            gen_basis.append([np.mean(0.5 * (1.0 + np.cos(n * phi))) for n in (1, 2, 3)])
+            for tk in unique_tkeys:
+                sel = np.array([pk == tk for pk in path_keys])
+                spec_basis[tk].append([np.sum(0.5 * (1.0 + np.cos(n * phi[sel]))) for n in (1, 2, 3)])
         y = np.array(e_dft) - np.array(e_rest)
-        groups[key].append((np.array(basis), y - y.mean(), rec["id"]))
+        groups[gkey].append((
+            np.array(gen_basis),
+            {tk: np.array(v) for tk, v in spec_basis.items()},
+            y - y.mean(),
+            len(paths),
+            rec["id"],
+        ))
     rmse = {}
-    for key, items in groups.items():
+    for gkey, items in groups.items():
+        all_tkeys = sorted({tk for _, sb, _, _, _ in items for tk in sb})
+        same_npaths = len({it[3] for it in items}) == 1
+        spec_keys = all_tkeys if (same_npaths and len(all_tkeys) > 1) else []
+        n_gen, n_spec, n_scans = 3, 3 * len(spec_keys), len(items)
+        n_cols = n_gen + n_spec + n_scans
+        tkey_idx = {tk: i for i, tk in enumerate(spec_keys)}
         rows, ys = [], []
-        for n_scan, (basis, y, _id) in enumerate(items):
-            const = np.zeros((len(y), len(items)))
-            const[:, n_scan] = 1.0
-            rows.append(np.hstack([basis, const]))
+        for s_idx, (gb, sb, y, _np, _id) in enumerate(items):
+            mat = np.zeros((len(y), n_cols))
+            mat[:, :n_gen] = gb
+            for tk, arr in sb.items():
+                if tk in tkey_idx:
+                    c0 = n_gen + 3 * tkey_idx[tk]
+                    mat[:, c0 : c0 + 3] = arr
+            mat[:, n_gen + n_spec + s_idx] = 1.0
+            rows.append(mat)
             ys.append(y)
         a_mat, y_all = np.vstack(rows), np.concatenate(ys)
-        # The paths of a symmetric rotor cancel in some periods (a methyl group
-        # shows only n = 3), so the scan alone leaves those barriers open.
-        start = {n: v if gamma == 0.0 else -v for n, v, gamma in data["torsions"].get(key, [])}
-        prior = np.array([start.get(n, 0.0) for n in (1, 2, 3)])
-        ridge = np.hstack([RIDGE_SCAN * np.eye(3), np.zeros((3, len(items)))])
-        sol = np.linalg.lstsq(np.vstack([a_mat, ridge]),
-                              np.concatenate([y_all, RIDGE_SCAN * prior]), rcond=None)[0]
-        data["torsions"][key] = [
+        # Regularize toward zero: periods cancelled by symmetry (such as n=1,2
+        # on a methyl rotor) stay at zero instead of inheriting Hessian noise.
+        reg_diag = np.concatenate([
+            np.full(n_gen, RIDGE_SCAN),
+            np.full(n_spec, RIDGE_SPECIFIC),
+        ])
+        reg_rows = np.hstack([np.diag(reg_diag), np.zeros((n_gen + n_spec, n_scans))])
+        sol = np.linalg.lstsq(
+            np.vstack([a_mat, reg_rows]),
+            np.concatenate([y_all, np.zeros(n_gen + n_spec)]),
+            rcond=None,
+        )[0]
+        v_gen = sol[:3]
+        data["torsions"][gkey] = [
             [n, round(abs(float(v)), 4), 0.0 if v >= 0 else 180.0]
-            for n, v in zip((1, 2, 3), sol[:3])
+            for n, v in zip((1, 2, 3), v_gen)
         ]
-        rmse[key] = float(np.sqrt(np.mean((a_mat @ sol - y_all) ** 2)))
+        n_paths = items[0][3]
+        for tk, idx_k in tkey_idx.items():
+            dv = sol[n_gen + 3 * idx_k : n_gen + 3 * idx_k + 3]
+            if float(np.max(np.abs(dv))) > SPECIFIC_MIN:
+                v_tot = v_gen / n_paths + dv
+                data["torsions"][tk] = [
+                    [n, round(abs(float(v)), 4), 0.0 if v >= 0 else 180.0]
+                    for n, v in zip((1, 2, 3), v_tot)
+                ]
+        rmse[gkey] = float(np.sqrt(np.mean((a_mat @ sol - y_all) ** 2)))
     return rmse
 
 
@@ -909,11 +967,13 @@ def fit(records: list, hessians: dict, skeleton: dict, use_pi: bool = True,
     }
     data["fit_statistics"]["increment_rmse_kcal"] = inc_rmse
 
+    n_gen_tors = sum(1 for k in data["torsions"] if k.startswith("*|"))
+    n_spec_tors = len(data["torsions"]) - n_gen_tors
     lines = [
         "# PMEFF26 fit report", "",
         f"Reference: {LEVEL}.  Training molecules: {len(train)}; validation: {len(valid)}; scans: {len(scans)}.",
-        f"Parameters: {len(bonds)} bonds, {len(angles)} angles, {len(torsions)} torsion classes, "
-        f"{len(impropers)} impropers, {len(bci)} charge increments.", "",
+        f"Parameters: {len(bonds)} bonds, {len(angles)} angles, {n_gen_tors} torsion classes "
+        f"({n_spec_tors} specific), {len(impropers)} impropers, {len(bci)} charge increments.", "",
         "| set | molecules | covered | bond RMSD (A) | angle RMSD (deg) | frequency RMSD (cm-1) |",
         "|---|---|---|---|---|---|",
     ]

@@ -7,10 +7,10 @@ providing **PMEFF26**, a DFT-fitted molecular force field that runs entirely in
 Python (NumPy + RDKit).
 
 > **Status: first parameter set, not released.** On validation molecules that
-> were not fitted, against wB97X-D/def2-TZVP: bond lengths 0.009 Å, angles
-> 1.7°, harmonic frequencies 39 cm⁻¹ (RMSD, 43 of 60 molecules; the other 17
+> were not fitted, against wB97X-D/def2-TZVP: bond lengths 0.006 Å, angles
+> 1.1°, harmonic frequencies 37 cm⁻¹ (RMSD, 43 of 60 molecules; the other 17
 > need parameters still being calculated). Conformer energies are not yet
-> validated. See the [comparison with MMFF94 and UFF](reference/compare_report.md).
+> validated against DFT. See the [comparison with MMFF94 and UFF](reference/compare_report.md).
 
 ## IR spectrum (approximate)
 

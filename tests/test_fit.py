@@ -176,6 +176,73 @@ def test_methyl_scan_leaves_the_invisible_barriers_small():
     assert v3[1] == pytest.approx(2.9, abs=0.15)
 
 
+def test_scan_fit_recovers_specific_torsion_barriers():
+    """Specific 4-atom torsions distinguish substituents sharing one central bond."""
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    from rdkit.Chem import rdMolTransforms as transforms
+
+    truth_data = skeleton()
+    truth_data.update(copy.deepcopy(TRUTH))
+    truth_data["torsions"]["c3|c3-c3|c3"] = [
+        [1, 1.4, 0.0], [2, 0.7, 180.0], [3, 2.9 / 9.0, 0.0],
+    ]
+    truth_params = ParameterSet(truth_data)
+
+    scans = []
+    for sid, smiles, dih in (("sc_cc", "CC", (2, 0, 1, 5)), ("sc_c4", "CCCC", (0, 1, 2, 3))):
+        mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+        AllChem.EmbedMolecule(mol, randomSeed=5)
+        AllChem.UFFOptimizeMolecule(mol)
+        sys_t = assign(mol, truth_params).system
+        pts = []
+        for angle in range(-180, 180, 30):
+            transforms.SetDihedralDeg(mol.GetConformer(), *dih, float(angle))
+            x = mol.GetConformer().GetPositions()
+            e = energy_and_gradient(x, sys_t)[0]
+            pts.append({"coords": x.tolist(), "energy": e / fitmod.HARTREE_KCAL})
+        scans.append({
+            "id": sid, "molblock": Chem.MolToMolBlock(mol),
+            "dihedral": list(dih), "points": pts,
+        })
+
+    data = skeleton()
+    data.update(copy.deepcopy(TRUTH))
+    # Bogus large Hessian-derived V1/V2 must be discarded, not preserved as a prior.
+    data["torsions"]["*|c3-c3|*"] = [[1, 20.0, 180.0], [2, 15.0, 180.0], [3, 1.0, 0.0]]
+    rmse = fitmod.fit_scans(scans, data)
+    assert rmse["*|c3-c3|*"] < 0.1
+    assert "c3|c3-c3|c3" in data["torsions"]
+    v1, v2, _v3 = data["torsions"]["*|c3-c3|*"]
+    assert v1[1] < 2.0 and v2[1] < 2.0
+
+    fitted = ParameterSet(data)
+    for rec in scans:
+        mol = Chem.MolFromMolBlock(rec["molblock"], removeHs=False)
+        sys_f = assign(mol, fitted).system
+        e_ref = np.array([p["energy"] for p in rec["points"]]) * fitmod.HARTREE_KCAL
+        e_got = np.array([energy_and_gradient(np.array(p["coords"]), sys_f)[0] for p in rec["points"]])
+        diff = e_got - e_ref
+        assert float(np.sqrt(np.mean((diff - diff.mean()) ** 2))) < 0.1
+
+
+def test_fit_charges_ignores_lowdin_populations(synthetic):
+    """Basis-set-sensitive Lowdin charges must not bias dipole-fitted BCIs."""
+    records, _hessians = synthetic
+    train = []
+    for rec in records:
+        if rec["kind"] != "train":
+            continue
+        poisoned = copy.deepcopy(rec)
+        poisoned["lowdin"] = [-1.0 if i == 0 else 1.0 / max(rec["n_atoms"] - 1, 1)
+                              for i in range(rec["n_atoms"])]
+        train.append((poisoned, fitmod.mol_of(poisoned)))
+    prov = fitmod.provisional(skeleton(), [m for _r, m in train], use_pi=False)
+    bci = fitmod.fit_charges(train, prov)
+    assert bci["c3-h"] == pytest.approx(-0.05, abs=5e-3)
+    assert bci["hx-ow"] == pytest.approx(0.40, abs=5e-3)
+
+
 @pytest.mark.parametrize("smiles", ["CC=CC(=O)N", "c1ccccc1O"])
 def test_batched_hessian_equals_the_engine_hessian(smiles):
     from rdkit import Chem
