@@ -288,18 +288,31 @@ def _check_minimum(context) -> None:
     else:
         verdict = "No imaginary modes, but the geometry is not optimized (residual forces)."
     _status(context, f"PMEFF26 vibrational analysis: {verdict}", 8000)
+    freqs, ir = result["frequencies"], result.get("intensities")
+    headers = ["Mode", "Wavenumber (cm⁻¹)", "Classification"]
     rows = [
         [str(i), f"{freq:.1f}", "Imaginary" if freq < -result["imaginary_threshold"] else "Real"]
-        for i, freq in enumerate(result["frequencies"], 1)
+        for i, freq in enumerate(freqs, 1)
     ]
+    actions = []
+    note = (
+        "Harmonic frequencies of the PMEFF26 surface with real atomic masses. "
+        "Negative values are imaginary modes."
+    )
+    if ir is not None and len(freqs):
+        headers.append("IR intensity (km/mol)")
+        for row, value in zip(rows, ir):
+            row.append(f"{value:.1f}")
+        actions.append(("IR spectrum…", lambda: _show_spectrum(context, freqs, ir)))
+        note += " IR intensities are an approximate guide."
     _display_result(
         context,
         "PMEFF26 Vibrational Analysis",
         f"{verdict}\nMaximum force: {result['max_force']:.5f} kcal/mol/Å",
-        ["Mode", "Wavenumber (cm⁻¹)", "Classification"],
+        headers,
         rows,
-        "Harmonic frequencies of the PMEFF26 surface with real atomic masses. "
-        "Negative values are imaginary modes.",
+        note,
+        actions,
     )
 
 
@@ -321,12 +334,18 @@ def _calculate(context, title, mol, operation):
     return working, output
 
 
-def _display_result(context, title, summary, headers, rows, note=""):
+def _show_spectrum(context, freqs, ir) -> None:
+    from .spectrum_dialog import show_spectrum
+
+    show_spectrum(freqs, ir, _host_window(context))
+
+
+def _display_result(context, title, summary, headers, rows, note="", actions=()):
     try:
         from .result_dialog import show_result
     except ImportError:
         return True
-    return show_result(title, summary, headers, rows, note, _host_window(context))
+    return show_result(title, summary, headers, rows, note, _host_window(context), actions)
 
 
 def _status(context, message: str, timeout: int = 3000) -> None:

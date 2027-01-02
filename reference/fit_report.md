@@ -32,6 +32,8 @@ pi-electron term fitted on 159 molecules: unexplained gradient/Hessian residual 
 
 On-site energies relative to carbon (kcal/mol): B0 -5.7, N1 -8.4, N2 -34.6, O1 -32.5, O2 -41.4, S1 -8.7, S2 -0.9.
 
+IR intensities: charge-flux model fitted to the dipole derivatives of 442 training molecules; the energy does not use it.
+
 ## Torsion scan fit (RMSE, kcal/mol)
 
 - `*|b2~c2|*`: 0.49

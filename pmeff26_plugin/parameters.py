@@ -101,6 +101,8 @@ class ParameterSet:
         scale = data.get("scale14", {})
         self.scale14_vdw = float(scale.get("vdw", 0.5))
         self.scale14_elec = float(scale.get("elec", 1.0 / 1.2))
+        # charge-flux model of the IR intensities (empty: no intensities)
+        self.ir: Dict[str, Dict[str, float]] = data.get("ir", {})
 
     @classmethod
     def load(cls, path: Optional[Path] = None) -> "ParameterSet":

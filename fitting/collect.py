@@ -165,6 +165,18 @@ def parse_hessian(dat_text: str, n_atoms: int) -> np.ndarray | None:
     return 0.5 * (hess + hess.T) * HESS_UNIT
 
 
+def parse_dipdr(dat_text: str, n_atoms: int) -> np.ndarray | None:
+    """$DIPDR of a GAMESS .dat file: (3N, 3) dipole derivatives in D/A."""
+    start = dat_text.rfind(" $DIPDR")
+    if start < 0:
+        return None
+    block = dat_text[start : dat_text.find("$END", start)]
+    values = [float(v) for v in re.findall(r"-?\d\.\d+E[+-]\d\d", block)]
+    if len(values) != 9 * n_atoms:
+        return None
+    return np.array(values).reshape(3 * n_atoms, 3)
+
+
 def connectivity_ok(molblock: str, coords: np.ndarray) -> bool:
     """True when every bond survived and no new bond-length contact appeared."""
     from rdkit import Chem
@@ -249,6 +261,9 @@ def collect() -> tuple[list, dict]:
             hessians[job_id] = hess
         elif len(coords) > 1 and not reason:
             reason = "no Hessian"
+        dipdr = parse_dipdr(_read(dat_path), len(coords)) if dat_path.exists() else None
+        if dipdr is not None:
+            entry["dipdr"] = dipdr.tolist()
         entry.update(usable=not reason, reason=reason)
         records.append(entry)
     return records, hessians

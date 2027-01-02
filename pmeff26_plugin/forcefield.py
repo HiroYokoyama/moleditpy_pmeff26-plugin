@@ -25,6 +25,7 @@ from .core import (  # noqa: F401  (re-exported)
     optimize,
     vibrational_analysis,
 )
+from .ir import dipole_derivatives
 from .parameters import (  # noqa: F401  pylint: disable=unused-import  (re-exported)
     MissingParameterError,
     ParameterError,
@@ -67,13 +68,20 @@ def check_minimum(
     progress_callback: Optional[Callable[[int, int], None]] = None,
     cancel_callback: Optional[Callable[[], bool]] = None,
 ):
-    """Harmonic frequencies (cm^-1) at the current geometry, or None without 3D."""
+    """Harmonic frequencies and IR intensities here, or None without 3D."""
     coords = conformer_coords(mol)
     if coords is None:
         return None
+    params = params if params is not None else default_parameters()
+    assignment = parameterize(mol, params)
+    dmu = None
+    if params.ir:
+        formal = [atom.GetFormalCharge() for atom in mol.GetAtoms()]
+        dmu = dipole_derivatives(coords, assignment, params.ir, formal)
     return vibrational_analysis(
         coords,
-        parameterize(mol, params).system,
+        assignment.system,
+        dipole_derivatives=dmu,
         progress_callback=progress_callback,
         cancel_callback=cancel_callback,
     )

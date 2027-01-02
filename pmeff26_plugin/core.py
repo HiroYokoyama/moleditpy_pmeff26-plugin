@@ -44,6 +44,8 @@ from typing import Callable, Dict, Optional, Tuple
 import numpy as np
 from numpy.polynomial import chebyshev as _cheb
 
+from .ir import intensities
+
 COULOMB = 332.0637  # kcal*Angstrom/(mol*e^2)
 LINEAR_THRESHOLD = np.radians(175.0)
 # sqrt(kcal/mol/Angstrom^2/amu) -> cm^-1
@@ -489,9 +491,16 @@ def frequencies_from_hessian(hess: np.ndarray, masses: np.ndarray) -> np.ndarray
     return np.sign(eig) * np.sqrt(np.abs(eig)) * WAVENUMBER_FACTOR
 
 
-def vibrational_analysis(coords: np.ndarray, system: System, **kwargs) -> dict:
-    """Frequencies in cm^-1 and a minimum/saddle verdict at *coords*."""
-    freqs = frequencies_from_hessian(hessian(coords, system, **kwargs), system.masses)
+def vibrational_analysis(
+    coords: np.ndarray, system: System, dipole_derivatives: Optional[np.ndarray] = None, **kwargs
+) -> dict:
+    """Frequencies in cm^-1 and a minimum/saddle verdict at *coords*.
+
+    With the (3N, 3) dipole derivatives in D/A the result also holds the
+    approximate IR intensity (km/mol) of each vibration.
+    """
+    hess = hessian(coords, system, **kwargs)
+    freqs = frequencies_from_hessian(hess, system.masses)
     _, grad = energy_and_gradient(coords, system)
     x = np.asarray(coords, dtype=float)
     centered = x - x.mean(axis=0)
@@ -499,10 +508,15 @@ def vibrational_analysis(coords: np.ndarray, system: System, **kwargs) -> dict:
     n_rigid = 3 if len(x) == 1 else (5 if rank <= 1 else 6)
     n_rigid = min(n_rigid, len(freqs))
     order = np.argsort(np.abs(freqs))
-    vib = np.sort(np.delete(freqs, order[:n_rigid]))
+    keep = np.sort(np.delete(np.arange(len(freqs)), order[:n_rigid]))
+    vib = freqs[keep]  # frequencies are ascending already
     threshold = 20.0  # cm^-1: below this an imaginary value is numerical noise
     n_imag = int(np.sum(vib < -threshold))
+    ir = None
+    if dipole_derivatives is not None:
+        ir = intensities(hess, system.masses, dipole_derivatives)[keep]
     return {
+        "intensities": ir,
         "frequencies": vib,
         "num_imaginary": n_imag,
         "is_minimum": n_imag == 0,

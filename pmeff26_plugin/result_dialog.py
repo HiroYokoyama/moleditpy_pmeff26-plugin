@@ -94,6 +94,7 @@ def show_result(
     rows: Sequence[Sequence[str]],
     note: str = "",
     parent: Any = None,
+    actions: Sequence[tuple] = (),
 ) -> bool:
     """Show a compact outcome with an optional full-data details window."""
     if QApplication.instance() is None:
@@ -109,9 +110,7 @@ def show_result(
     layout.addWidget(label)
     scope_text = "Initial DFT structure preparation only; not quantitatively accurate."
     if headers and headers[0] == "Mode":
-        scope_text += (
-            " Mode values are not physical wavenumbers (cm⁻¹) or accurate spectra."
-        )
+        scope_text += " Wavenumbers and intensities are an approximate guide."
     scope = QLabel(scope_text)
     scope.setWordWrap(True)
     layout.addWidget(scope)
@@ -122,6 +121,10 @@ def show_result(
         details.clicked.connect(
             lambda: _show_data(title, summary, headers, rows, note, dialog)
         )
+    for text, callback in actions:
+        extra = buttons.addButton(text, QDialogButtonBox.ButtonRole.ActionRole)
+        extra.setAutoDefault(False)
+        extra.clicked.connect(lambda _checked=False, run=callback: run())
     buttons.setStandardButtons(QDialogButtonBox.StandardButton.Close)
     buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)

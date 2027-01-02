@@ -55,6 +55,7 @@ from pmeff26_plugin.parameters import (
 )
 
 from . import level
+from .fit_ir import fit_ir
 from .fast import PiGeometry, assemble, displaced, grad_hess, pmap
 
 LEVEL = "wB97X-D/def2-TZVP (GAMESS)"
@@ -896,6 +897,9 @@ def fit(records: list, hessians: dict, skeleton: dict, use_pi: bool = True,
     inc_rmse = fit_increments(train, data)
 
     log("evaluating against DFT")
+    ir_tables, ir_molecules = fit_ir(train, ParameterSet(data))
+    if ir_molecules:
+        data["ir"] = ir_tables
     params = ParameterSet(data)
     stats = {"train": evaluate(train, hessians, params), "validate": evaluate(valid, hessians, params)}
     log("evaluated")
@@ -939,6 +943,9 @@ def fit(records: list, hessians: dict, skeleton: dict, use_pi: bool = True,
                       + ", ".join(f"{c} {v:+.1f}" for c, v in sorted(pi_fit["alpha"].items())) + "."]
     else:
         lines += ["", "pi-electron term: switched off."]
+    if ir_molecules:
+        lines += ["", f"IR intensities: charge-flux model fitted to the dipole derivatives of "
+                  f"{ir_molecules} training molecules; the energy does not use it."]
     if scan_rmse:
         lines += ["", "## Torsion scan fit (RMSE, kcal/mol)", ""]
         lines += [f"- `{k}`: {v:.2f}" for k, v in sorted(scan_rmse.items())]
